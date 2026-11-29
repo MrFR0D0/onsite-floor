@@ -18,6 +18,7 @@ class Settings(BaseSettings):
     fastapi_debug_mode: bool = False
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
     log_format: Literal["text", "json"] = "text"
+    access_log: bool = True
 
 
 @lru_cache

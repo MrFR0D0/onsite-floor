@@ -32,6 +32,17 @@ cp .env.example .env
 | `ONSITE_FLOOR_FASTAPI_DEBUG_MODE` | `true` / `false` | `false` | FastAPI debug mode (detailed error pages) |
 | `ONSITE_FLOOR_LOG_LEVEL` | `DEBUG`, `INFO`, `WARNING`, `ERROR`, `CRITICAL` | `INFO` | Minimum severity that is logged |
 | `ONSITE_FLOOR_LOG_FORMAT` | `text` / `json` | `text` | Human-readable lines or one JSON object per line |
+| `ONSITE_FLOOR_ACCESS_LOG` | `true` / `false` | `true` | One log line per request: method, path, status, duration |
+
+## Request ID and access log
+
+Every response carries an `X-Request-ID` header. If the client or a proxy in front of the service sends this header with a safe value (up to 64 letters, digits, `.`, `_` or `-`), the service keeps it; otherwise it generates one. The same identifier is written into every log line the request produces, so a reported problem can be found by quoting the id from its response:
+
+```
+2026-11-29 09:42:08,713 INFO     [5099bbb5a49443fca8647170a7a41c9c] onsite_floor.access: GET /missing 404 0.5 ms
+```
+
+Each request is written once to the access log (switch it off with `ONSITE_FLOOR_ACCESS_LOG=false`). The query string is never logged, because it may carry tokens. Probes of `/api/health` are logged at `DEBUG` only, so that Docker or Kubernetes health checks do not fill the log. In JSON mode `request_id`, `method`, `path`, `status` and `duration_ms` are separate keys.
 
 ## Response format
 

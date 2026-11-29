@@ -27,6 +27,7 @@ from onsite_floor.core.exceptions import (
     ObjectNotFoundException,
     ValidationException,
 )
+from onsite_floor.core.request_context import REQUEST_ID_HEADER
 from onsite_floor.core.responses import ErrorDetail, ErrorResponse
 
 logger = logging.getLogger(__name__)
@@ -120,13 +121,17 @@ async def _handle_http_exception(request: Request, exc: Exception) -> Response:
     return _error_response(exc.status_code, message, code, headers=exc.headers)
 
 
-async def _handle_unexpected_error(_request: Request, _exc: Exception) -> Response:
+async def _handle_unexpected_error(request: Request, _exc: Exception) -> Response:
     """Answer any error nobody expected, without revealing what it was.
 
     Nothing is logged here: after sending this response Starlette raises the error again,
     and the server logs it together with the traceback.
     """
-    return _error_response(500, "Internal server error", "INTERNAL_ERROR")
+    # This answer is produced outside the request-context middleware, so it never passes through it and the
+    # identifier has to be put into the header here, from the request scope.
+    request_id = getattr(request.state, "request_id", None)
+    headers = {REQUEST_ID_HEADER: request_id} if request_id else None
+    return _error_response(500, "Internal server error", "INTERNAL_ERROR", headers=headers)
 
 
 def _field_name(location: Sequence[int | str]) -> str:

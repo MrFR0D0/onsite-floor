@@ -6,6 +6,7 @@ import logging
 import pytest
 
 from onsite_floor.core.logging import configure_logging
+from onsite_floor.core.request_context import request_id_var
 from onsite_floor.core.settings import Settings
 
 pytestmark = pytest.mark.usefixtures("restore_logging")
@@ -92,6 +93,60 @@ def test_level_applies_to_uvicorn_too(capsys: pytest.CaptureFixture[str]) -> Non
     """Uvicorn pins its own loggers to INFO, so our level must be applied to them explicitly."""
     configure_logging(Settings(log_format="text", log_level="WARNING"))
 
-    logging.getLogger("uvicorn.access").info("request line")
+    logging.getLogger("uvicorn.error").info("server message")
 
     assert lines(capsys) == [], "INFO from uvicorn must be silenced at WARNING level"
+
+
+def test_uvicorn_access_log_is_silenced_at_any_level(capsys: pytest.CaptureFixture[str]) -> None:
+    """Our own access log replaces uvicorn's, so uvicorn's lines must not appear next to it, not even in DEBUG."""
+    configure_logging(Settings(log_format="text", log_level="DEBUG"))
+
+    logging.getLogger("uvicorn.access").info('127.0.0.1 - "GET / HTTP/1.1" 200')
+
+    assert lines(capsys) == [], "every request must be written once, by our access log"
+
+
+def write_inside_and_outside_a_request() -> None:
+    """Write one line while a request identifier is set and one while it is not."""
+    logger = logging.getLogger("onsite_floor.demo")
+    token = request_id_var.set("req-42")
+    try:
+        logger.info("inside")
+    finally:
+        request_id_var.reset(token)
+    logger.info("outside")
+
+
+def test_text_format_shows_the_request_id(capsys: pytest.CaptureFixture[str]) -> None:
+    """A line written during a request shows its identifier in brackets; other lines show a dash."""
+    configure_logging(Settings(log_format="text", log_level="INFO"))
+
+    write_inside_and_outside_a_request()
+
+    inside, outside = lines(capsys)
+    assert "[req-42] onsite_floor.demo: inside" in inside, inside
+    assert "[-] onsite_floor.demo: outside" in outside, outside
+
+
+def test_json_format_carries_the_request_id_only_inside_a_request(capsys: pytest.CaptureFixture[str]) -> None:
+    """In JSON the identifier is a field of its own, and it is absent when there is no request."""
+    configure_logging(Settings(log_format="json", log_level="INFO"))
+
+    write_inside_and_outside_a_request()
+
+    inside, outside = (json.loads(line) for line in lines(capsys))
+    assert inside["request_id"] == "req-42"
+    assert "request_id" not in outside, "a line without a request must not carry a placeholder"
+
+
+def test_json_format_carries_the_access_log_fields(capsys: pytest.CaptureFixture[str]) -> None:
+    """The fields of an access-log line are separate JSON keys, so a collector can filter by status or time."""
+    configure_logging(Settings(log_format="json", log_level="INFO"))
+
+    extra = {"method": "GET", "path": "/x", "status": 200, "duration_ms": 1.5}
+    logging.getLogger("onsite_floor.access").info("GET /x 200 1.5 ms", extra=extra)
+
+    [line] = lines(capsys)
+    payload = json.loads(line)
+    assert {key: payload[key] for key in extra} == extra

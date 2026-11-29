@@ -8,6 +8,7 @@ from fastapi import FastAPI
 
 from onsite_floor.core.http_errors import COMMON_ERROR_RESPONSES, add_exception_handlers
 from onsite_floor.core.logging import configure_logging
+from onsite_floor.core.middleware import RequestContextMiddleware
 from onsite_floor.core.settings import Settings, get_settings
 
 logger = logging.getLogger(__name__)
@@ -40,6 +41,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.settings = settings
     add_exception_handlers(app)
+    app.add_middleware(RequestContextMiddleware, access_log=settings.access_log)
 
     @app.get("/api/health", tags=["system"])
     async def health() -> dict[str, str]:

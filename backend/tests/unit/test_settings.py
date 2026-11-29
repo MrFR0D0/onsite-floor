@@ -96,6 +96,20 @@ def test_rejects_unknown_logging_value(monkeypatch: pytest.MonkeyPatch, variable
         Settings(_env_file=None)
 
 
+def test_access_log_is_on_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Without configuration every request is written to the access log."""
+    monkeypatch.delenv("ONSITE_FLOOR_ACCESS_LOG", raising=False)
+
+    assert Settings(_env_file=None).access_log is True, "the access log must default to on"
+
+
+def test_access_log_can_be_switched_off(monkeypatch: pytest.MonkeyPatch) -> None:
+    """`ONSITE_FLOOR_ACCESS_LOG=false` turns the access log off."""
+    monkeypatch.setenv("ONSITE_FLOOR_ACCESS_LOG", "false")
+
+    assert Settings(_env_file=None).access_log is False, "ONSITE_FLOOR_ACCESS_LOG from the environment must be applied"
+
+
 def test_get_settings_is_cached() -> None:
     """`get_settings` reads the environment once and returns the same object afterwards."""
     get_settings.cache_clear()
