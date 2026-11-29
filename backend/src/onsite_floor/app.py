@@ -6,7 +6,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
-from onsite_floor.core.http_errors import add_exception_handlers
+from onsite_floor.core.http_errors import COMMON_ERROR_RESPONSES, add_exception_handlers
 from onsite_floor.core.logging import configure_logging
 from onsite_floor.core.settings import Settings, get_settings
 
@@ -32,7 +32,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         yield
         logger.info("onsite-floor stopped")
 
-    app = FastAPI(title="onsite-floor", debug=settings.fastapi_debug_mode, lifespan=lifespan)
+    app = FastAPI(
+        title="onsite-floor",
+        debug=settings.fastapi_debug_mode,
+        lifespan=lifespan,
+        responses=COMMON_ERROR_RESPONSES,
+    )
     app.state.settings = settings
     add_exception_handlers(app)
 

@@ -27,6 +27,7 @@ from onsite_floor.core.exceptions import (
     ObjectNotFoundException,
     ValidationException,
 )
+from onsite_floor.core.responses import ErrorDetail, ErrorResponse
 
 logger = logging.getLogger(__name__)
 
@@ -52,6 +53,13 @@ _REQUEST_PARTS = frozenset({"body", "query", "path", "header", "cookie"})
 # HTTP statuses whose responses must not have a body.
 _NO_BODY_STATUSES = frozenset({204, 304})
 
+# Answers that any endpoint can give. Handed to FastAPI so that /docs shows the real error shape
+# (for 422 it replaces FastAPI's own schema, which this application never returns).
+COMMON_ERROR_RESPONSES: dict[int | str, dict[str, Any]] = {
+    422: {"model": ErrorResponse, "description": "The request does not match the endpoint (`REQUEST_INVALID`)"},
+    500: {"model": ErrorResponse, "description": "Unexpected failure (`INTERNAL_ERROR`)"},
+}
+
 
 def add_exception_handlers(app: FastAPI) -> None:
     """Make every error the application can produce answer in the uniform format.
@@ -70,14 +78,12 @@ def _error_response(
     status_code: int,
     message: str,
     code: str,
-    details: list[dict[str, str]] | None = None,
+    details: list[ErrorDetail] | None = None,
     headers: Mapping[str, str] | None = None,
 ) -> JSONResponse:
     """Build the uniform error body; `details` is included only when given."""
-    content: dict[str, Any] = {"message": message, "code": code}
-    if details is not None:
-        content["details"] = details
-    return JSONResponse(status_code=status_code, content=content, headers=headers)
+    body = ErrorResponse(message=message, code=code, details=details)
+    return JSONResponse(status_code=status_code, content=body.model_dump(exclude_none=True), headers=headers)
 
 
 def _make_handler(status_code: int) -> ErrorHandler:
@@ -95,9 +101,9 @@ async def _handle_validation_error(request: Request, exc: Exception) -> Response
     """Answer a request that does not match the endpoint's parameters or body."""
     if not isinstance(exc, RequestValidationError):
         raise exc
-    details = [{"field": _field_name(error["loc"]), "message": error["msg"]} for error in exc.errors()]
+    details = [ErrorDetail(field=_field_name(error["loc"]), message=error["msg"]) for error in exc.errors()]
     # Field names are part of our API and safe to log; the values sent by the client are not logged.
-    fields = ", ".join(detail["field"] for detail in details)
+    fields = ", ".join(detail.field for detail in details)
     logger.info("invalid request on %s %s: %d problem(s): %s", request.method, request.url.path, len(details), fields)
     return _error_response(422, "Request validation failed", "REQUEST_INVALID", details)
 

@@ -33,6 +33,29 @@ cp .env.example .env
 | `ONSITE_FLOOR_LOG_LEVEL` | `DEBUG`, `INFO`, `WARNING`, `ERROR`, `CRITICAL` | `INFO` | Minimum severity that is logged |
 | `ONSITE_FLOOR_LOG_FORMAT` | `text` / `json` | `text` | Human-readable lines or one JSON object per line |
 
+## Response format
+
+A successful answer always has two parts: `data` (the result) and `meta` (information about the answer itself). For a single object `meta` is empty:
+
+```json
+{"data": {"id": 42, "name": "Drilling"}, "meta": {}}
+```
+
+A list endpoint returns one page and accepts `limit` (1 to 100, default 50) and `offset` (default 0):
+
+```
+GET /api/processes?limit=20&offset=40
+```
+
+```json
+{
+  "data": [{"id": 41, "name": "Drilling"}],
+  "meta": {"total": 120, "limit": 20, "offset": 40}
+}
+```
+
+`total` counts the matching objects over all pages. A page past the end is not an error: `data` is an empty list and `meta` stays the same. Invalid paging parameters are answered with the error format below.
+
 ## Error format
 
 Every error the API returns has the same JSON shape, so a frontend can handle them in one place:
