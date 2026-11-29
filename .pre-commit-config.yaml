@@ -1,0 +1,29 @@
+# Checks that run before every commit. They are the same checks as in CI (.github/workflows/ci.yml),
+# so a commit that passes here passes there. Install once per clone: `cd backend && uv run pre-commit install`.
+#
+# The hooks are "local": they run the ruff and mypy that `uv sync` installed from uv.lock, so the versions
+# and the settings (pyproject.toml) are the project's own and cannot drift from CI.
+# `--directory backend` makes uv run the tool from `backend/`, where pyproject.toml lives.
+repos:
+  - repo: local
+    hooks:
+      - id: ruff-check
+        name: ruff (lint)
+        entry: uv run --locked --directory backend ruff check .
+        language: system
+        files: ^backend/
+        pass_filenames: false
+
+      - id: ruff-format
+        name: ruff (formatting)
+        entry: uv run --locked --directory backend ruff format --check .
+        language: system
+        files: ^backend/
+        pass_filenames: false
+
+      - id: mypy
+        name: mypy (types)
+        entry: uv run --locked --directory backend mypy
+        language: system
+        files: ^backend/
+        pass_filenames: false

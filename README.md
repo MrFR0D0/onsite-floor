@@ -117,6 +117,18 @@ uv run ruff format --check .   # only check formatting
 uv run mypy                    # check types
 ```
 
+### Git hooks
+
+[pre-commit](https://pre-commit.com/) runs the same checks as CI (ruff lint, ruff formatting, mypy) before every commit that touches `backend/`. Git does not copy hooks when a repository is cloned, so they are switched on once per clone:
+
+```bash
+cd backend
+uv sync                      # installs pre-commit together with the other dev dependencies
+uv run pre-commit install    # one time: creates the git hook
+```
+
+From then on every `git commit` runs the checks by itself, and a commit with problems is refused until they are fixed (`uv run ruff check . --fix` and `uv run ruff format .` fix most of them). The hooks use the ruff and mypy from `uv.lock` and the settings from `pyproject.toml`, so they cannot differ from CI. CI runs the same checks, so a commit made without the hooks is still caught there. To run the checks by hand: `uv run pre-commit run --all-files`; to skip them once: `git commit --no-verify`.
+
 ## License
 
 Source-available under the [PolyForm Shield License 1.0.0](LICENSE). The source code is public and free to use, but the license does not allow using it to build a competing product. This is not an OSI-approved open-source license.

@@ -16,6 +16,7 @@ dev = [
     "httpx2==2.16.0",
     "ruff>=0.16",
     "mypy>=1.11",
+    "pre-commit>=4",
 ]
 
 [build-system]
