@@ -119,7 +119,7 @@ uv run mypy                    # check types
 
 ### Git hooks
 
-[pre-commit](https://pre-commit.com/) runs the same checks as CI (ruff lint, ruff formatting, mypy) before every commit that touches `backend/`. Git does not copy hooks when a repository is cloned, so they are switched on once per clone:
+[pre-commit](https://pre-commit.com/) runs the same checks as CI before every commit: ruff lint, ruff formatting and mypy (only when `backend/` changes), plus generic file checks on every staged file (broken YAML or TOML, leftover merge-conflict markers, files over 500 KB). Git does not copy hooks when a repository is cloned, so they are switched on once per clone:
 
 ```bash
 cd backend

@@ -1,10 +1,24 @@
-# Checks that run before every commit. They are the same checks as in CI (.github/workflows/ci.yml),
-# so a commit that passes here passes there. Install once per clone: `cd backend && uv run pre-commit install`.
+# Checks that run before every commit. Install once per clone: `cd backend && uv run pre-commit install`.
+# The hooks only check and never change files: when a check fails, the commit is refused, you fix the problem
+# yourself (commands in the README) and `git add` again.
 #
-# The hooks are "local": they run the ruff and mypy that `uv sync` installed from uv.lock, so the versions
-# and the settings (pyproject.toml) are the project's own and cannot drift from CI.
-# `--directory backend` makes uv run the tool from `backend/`, where pyproject.toml lives.
+# CI runs the same checks (.github/workflows/ci.yml), so a commit that passes here passes there.
+#
+# Two kinds of hooks:
+#  - generic file checks from the pre-commit-hooks repository (they run on every staged file);
+#  - local hooks for ruff and mypy: they run the versions that `uv sync` installed from uv.lock and the settings
+#    from pyproject.toml, so they cannot drift from CI. `--directory backend` makes uv run the tool from
+#    `backend/`, where pyproject.toml lives.
 repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: check-yaml  # broken YAML (workflows, dependabot.yml, this file)
+      - id: check-toml  # broken TOML (pyproject.toml, uv.lock)
+      - id: check-merge-conflict  # leftover <<<<<<< ======= >>>>>>> markers
+        args: [--assume-in-merge]  # by default it only looks while a merge is in progress
+      - id: check-added-large-files  # files over 500 KB added by accident
+
   - repo: local
     hooks:
       - id: ruff-check

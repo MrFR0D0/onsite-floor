@@ -17,3 +17,11 @@ updates:
     groups:
       python-dependencies:
         patterns: ["*"]
+
+  - package-ecosystem: pre-commit
+    directory: /  # where .pre-commit-config.yaml lives; updates the `rev` of hooks from other repositories
+    schedule:
+      interval: monthly
+    groups:
+      pre-commit-hooks:
+        patterns: ["*"]

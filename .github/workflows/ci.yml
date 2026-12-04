@@ -49,3 +49,28 @@ jobs:
 
       - name: Run tests
         run: uv run pytest --cov
+
+  # The generic file checks of .pre-commit-config.yaml (broken YAML/TOML, conflict markers, large files).
+  # ruff and mypy are skipped here: they already run above, once per Python version.
+  repository-checks:
+    name: Repository checks
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v7
+
+      - name: Install uv and Python
+        uses: astral-sh/setup-uv@v10.3.0
+        with:
+          python-version: "3.13"
+          enable-cache: true
+
+      - name: Install dependencies
+        working-directory: backend
+        run: uv sync --locked
+
+      - name: Run the file checks (pre-commit)
+        working-directory: backend
+        env:
+          SKIP: ruff-check,ruff-format,mypy
+        run: uv run pre-commit run --all-files
