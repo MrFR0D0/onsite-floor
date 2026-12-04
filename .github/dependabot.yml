@@ -1,0 +1,19 @@
+# Once a month Dependabot opens a pull request with dependency updates.
+# CI checks every such pull request, so a breaking update is visible at once.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /  # Dependabot looks for workflows in /.github/workflows
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: uv
+    directory: /backend  # where pyproject.toml and uv.lock live
+    schedule:
+      interval: monthly
+    groups:
+      python-dependencies:
+        patterns: ["*"]
