@@ -64,6 +64,13 @@ class AuthorizationException(DomainException):
     default_code = "PERMISSION_DENIED"
 
 
+class ServiceUnavailableException(DomainException):
+    """This service cannot handle the request right now, for example because its database is down."""
+
+    default_message = "Service is temporarily unavailable"
+    default_code = "SERVICE_UNAVAILABLE"
+
+
 class GatewayUnavailableException(DomainException):
     """An external system the operation depends on is unavailable."""
 

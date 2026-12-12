@@ -17,7 +17,7 @@ from onsite_floor.core.request_context import REQUEST_ID_HEADER, accept_request_
 access_logger = logging.getLogger("onsite_floor.access")
 
 # Probes by Docker or Kubernetes arrive every few seconds; their lines go to DEBUG so that they do not drown the log.
-_QUIET_PATHS = frozenset({"/api/health"})
+_QUIET_PATHS = frozenset({"/api/health", "/api/health/ready"})
 
 
 class RequestContextMiddleware:

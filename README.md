@@ -18,6 +18,31 @@ uv run uvicorn onsite_floor.app:app --reload
 
 The API is then available at http://localhost:8000, with interactive documentation at http://localhost:8000/docs and a health check at http://localhost:8000/api/health.
 
+The server starts without a database. `/api/health` only says that the process is alive; `/api/health/ready` also checks the database and answers `503` while it is unreachable (see [Running with a database](#running-with-a-database)).
+
+## Running with a database
+
+The service uses PostgreSQL with the [TimescaleDB](https://github.com/timescale/timescaledb) extension. `compose.yaml` runs it for local development; it requires [Docker](https://docs.docker.com/get-docker/) with Compose.
+
+```bash
+docker compose up -d db     # start the database in the background
+docker compose ps           # wait until its status is "healthy"
+docker compose stop db      # stop it; the data stays
+docker compose down         # remove the container; the data stays in the volume
+docker compose down -v      # remove the container AND the data
+```
+
+The database listens on `127.0.0.1:5432` only (not reachable from other machines), and its default user, password and database name are all `onsite_floor`, which match the default `ONSITE_FLOOR_DATABASE_URL`. Do not use these defaults anywhere but on your own machine.
+
+Two health endpoints serve different purposes:
+
+| Endpoint | Question it answers | When the database is down |
+|---|---|---|
+| `GET /api/health` | Is the process alive? | `200`: restarting a healthy process would not repair the database |
+| `GET /api/health/ready` | Can the service do its work? | `503` with `{"message": "Database is unavailable", "code": "DATABASE_UNAVAILABLE"}` |
+
+Use the first as a liveness probe and the second as a readiness probe (Kubernetes) or a health check (Docker Compose).
+
 ## Configuration
 
 Settings are read from environment variables prefixed with `ONSITE_FLOOR_`, or from a `.env` file in the directory the app is started from. To get started:
@@ -33,6 +58,7 @@ cp .env.example .env
 | `ONSITE_FLOOR_LOG_LEVEL` | `DEBUG`, `INFO`, `WARNING`, `ERROR`, `CRITICAL` | `INFO` | Minimum severity that is logged |
 | `ONSITE_FLOOR_LOG_FORMAT` | `text` / `json` | `text` | Human-readable lines or one JSON object per line |
 | `ONSITE_FLOOR_ACCESS_LOG` | `true` / `false` | `true` | One log line per request: method, path, status, duration |
+| `ONSITE_FLOOR_DATABASE_URL` | `postgresql+asyncpg://USER:PASSWORD@HOST:PORT/DATABASE` | the database from `compose.yaml` (`onsite_floor` on `localhost:5432`) | PostgreSQL connection. Contains the password: it is never printed in logs or errors, so set it from the environment, not from the code |
 
 ## Request ID and access log
 
@@ -103,6 +129,8 @@ cd backend
 uv run pytest            # run all tests
 uv run pytest --cov      # with a coverage report
 ```
+
+The tests in `tests/db` talk to a real database, so start it first (`docker compose up -d db`). When it is not running they are skipped with a hint, and `uv run pytest -m "not db"` leaves them out on purpose. In CI the database is always started, and unreachable means failed, not skipped.
 
 ## Code quality
 

@@ -25,6 +25,7 @@ from onsite_floor.core.exceptions import (
     DomainException,
     GatewayUnavailableException,
     ObjectNotFoundException,
+    ServiceUnavailableException,
     ValidationException,
 )
 from onsite_floor.core.request_context import REQUEST_ID_HEADER
@@ -46,6 +47,7 @@ _STATUS_BY_EXCEPTION: dict[type[DomainException], int] = {
     AuthenticationException: 401,
     AuthorizationException: 403,
     GatewayUnavailableException: 502,
+    ServiceUnavailableException: 503,
 }
 
 # Parts of a request that Pydantic puts first in an error location, for example ("query", "limit").

@@ -47,8 +47,19 @@ jobs:
       - name: Check types (mypy)
         run: uv run mypy
 
+      # The database for the tests in tests/db comes from compose.yaml, the same file developers use, so that the image
+      # version is written in one place (and Dependabot can update it). `--wait` returns once the database is healthy.
+      - name: Start the database
+        working-directory: .
+        run: docker compose up -d --wait db
+
       - name: Run tests
         run: uv run pytest --cov
+
+      - name: Show the database log (only if a step failed)
+        if: failure()
+        working-directory: .
+        run: docker compose logs db
 
   # The generic file checks of .pre-commit-config.yaml (broken YAML/TOML, conflict markers, large files).
   # ruff and mypy are skipped here: they already run above, once per Python version.

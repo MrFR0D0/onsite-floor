@@ -110,6 +110,57 @@ def test_access_log_can_be_switched_off(monkeypatch: pytest.MonkeyPatch) -> None
     assert Settings(_env_file=None).access_log is False, "ONSITE_FLOOR_ACCESS_LOG from the environment must be applied"
 
 
+def test_database_url_defaults_to_the_compose_database(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Without configuration the URL points to the database that `docker compose up -d db` starts."""
+    monkeypatch.delenv("ONSITE_FLOOR_DATABASE_URL", raising=False)
+
+    url = Settings(_env_file=None).database_url.get_secret_value()
+
+    assert url == "postgresql+asyncpg://onsite_floor:onsite_floor@localhost:5432/onsite_floor", (
+        "the default database URL must match compose.yaml"
+    )
+
+
+def test_reads_database_url(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The URL can be set through an environment variable, for example on a server."""
+    monkeypatch.setenv("ONSITE_FLOOR_DATABASE_URL", "postgresql+asyncpg://app:pw@db.internal:5433/floor")
+
+    url = Settings(_env_file=None).database_url.get_secret_value()
+
+    assert url == "postgresql+asyncpg://app:pw@db.internal:5433/floor", "ONSITE_FLOOR_DATABASE_URL must be applied"
+
+
+def test_database_password_is_not_printed(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Printing the settings (a log line, a traceback, the debug page) must not reveal the password."""
+    monkeypatch.setenv("ONSITE_FLOOR_DATABASE_URL", "postgresql+asyncpg://app:hunter2-secret@localhost/floor")
+
+    settings = Settings(_env_file=None)
+
+    assert "hunter2-secret" not in repr(settings), "repr(settings) must hide the database password"
+    assert "hunter2-secret" not in str(settings), "str(settings) must hide the database password"
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "postgresql://app:hunter2-secret@localhost/floor",
+        "postgres://app:hunter2-secret@localhost/floor",
+        "mysql://app:hunter2-secret@localhost/f",
+        "hunter2-secret",
+    ],
+)
+def test_rejects_database_url_for_another_driver(monkeypatch: pytest.MonkeyPatch, url: str) -> None:
+    """A URL that does not select the asyncpg driver stops startup, and the error does not repeat the password."""
+    monkeypatch.setenv("ONSITE_FLOOR_DATABASE_URL", url)
+
+    with pytest.raises(ValidationError) as error:
+        Settings(_env_file=None)
+
+    message = str(error.value)
+    assert "postgresql+asyncpg://" in message, "the error must say which URL format is expected"
+    assert "hunter2-secret" not in message, "the error must not contain the rejected URL"
+
+
 def test_get_settings_is_cached() -> None:
     """`get_settings` reads the environment once and returns the same object afterwards."""
     get_settings.cache_clear()
