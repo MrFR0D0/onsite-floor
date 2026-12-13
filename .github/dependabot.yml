@@ -25,3 +25,18 @@ updates:
     groups:
       pre-commit-hooks:
         patterns: ["*"]
+
+  - package-ecosystem: docker-compose
+    directory: /  # where compose.yaml lives; updates the image of the database
+    schedule:
+      interval: monthly
+    ignore:
+      # A new major version of TimescaleDB may change how the extension behaves, so it is upgraded by hand, not by a
+      # routine pull request. (The PostgreSQL version is the `-pg18` suffix of the tag: Dependabot keeps a tag's
+      # suffix format, so it is not expected to propose `-pg19`. Moving to another PostgreSQL major version needs the
+      # data to be migrated and is always a manual step.)
+      - dependency-name: "timescale/timescaledb"
+        update-types: ["version-update:semver-major"]
+    groups:
+      docker-images:
+        patterns: ["*"]

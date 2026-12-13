@@ -53,6 +53,11 @@ jobs:
         working-directory: .
         run: docker compose up -d --wait db
 
+      # Applies the migrations to the working database, the way a developer or a deployment does it. A broken
+      # migration fails here, with its own error, before the tests start.
+      - name: Apply the migrations
+        run: uv run alembic upgrade head
+
       - name: Run tests
         run: uv run pytest --cov
 

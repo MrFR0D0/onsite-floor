@@ -43,6 +43,28 @@ Two health endpoints serve different purposes:
 
 Use the first as a liveness probe and the second as a readiness probe (Kubernetes) or a health check (Docker Compose).
 
+## Database migrations
+
+The database schema is managed with [Alembic](https://alembic.sqlalchemy.org/). The migration scripts are in `backend/migrations/versions/`, and Alembic records the last applied one in the `alembic_version` table. Run the commands from `backend/` with the database started:
+
+```bash
+uv run alembic upgrade head                    # apply all migrations that are not applied yet
+uv run alembic current                         # show which migration the database is on
+uv run alembic history                         # list all migrations
+uv run alembic downgrade -1                    # revert the last applied migration
+uv run alembic revision -m "describe change"   # create an empty migration file to fill in
+```
+
+Alembic connects with the same `ONSITE_FLOOR_DATABASE_URL` as the application.
+
+When you move to a newer TimescaleDB image in `compose.yaml`, update the extension inside the existing database too. Run this as the first command of a new `psql` session (it must come before anything else in that session):
+
+```sql
+ALTER EXTENSION timescaledb UPDATE;
+```
+
+The migration tests in `tests/db` create a temporary database for each test and drop it afterwards, so your working database is not touched.
+
 ## Configuration
 
 Settings are read from environment variables prefixed with `ONSITE_FLOOR_`, or from a `.env` file in the directory the app is started from. To get started:

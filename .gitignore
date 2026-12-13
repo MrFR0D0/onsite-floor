@@ -224,3 +224,6 @@ __marimo__/
 
 # Personal build journal (local notes, not part of the repository history)
 BUILD_LOG.md
+
+# macOS
+.DS_Store
