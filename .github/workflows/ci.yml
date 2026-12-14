@@ -16,12 +16,8 @@ permissions:
 
 jobs:
   backend:
-    name: Backend (Python ${{ matrix.python-version }})
+    name: Backend
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        python-version: ["3.12", "3.13"]
     defaults:
       run:
         working-directory: backend
@@ -32,7 +28,7 @@ jobs:
       - name: Install uv and Python
         uses: astral-sh/setup-uv@v10.4.2
         with:
-          python-version: ${{ matrix.python-version }}
+          python-version: "3.14"
           enable-cache: true
 
       - name: Install dependencies
@@ -78,7 +74,7 @@ jobs:
       - name: Install uv and Python
         uses: astral-sh/setup-uv@v10.4.2
         with:
-          python-version: "3.13"
+          python-version: "3.14"
           enable-cache: true
 
       - name: Install dependencies

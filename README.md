@@ -8,7 +8,7 @@ Self-hosted OEE and shop-floor traceability for small manufacturers.
 
 ## Running the backend locally
 
-Requires Python 3.12+ and [uv](https://docs.astral.sh/uv/).
+Requires Python 3.14+ and [uv](https://docs.astral.sh/uv/).
 
 ```bash
 cd backend

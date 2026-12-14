@@ -2,7 +2,7 @@
 name = "onsite-floor"
 version = "0.1.0"
 description = "Self-hosted OEE and shop-floor traceability for small manufacturers"
-requires-python = ">=3.12"
+requires-python = ">=3.14"
 dependencies = [
     "alembic>=1.20.1",
     "asyncpg>=0.32.0",
@@ -43,7 +43,7 @@ show_missing = true
 
 [tool.ruff]
 line-length = 120
-target-version = "py312"
+target-version = "py314"
 
 [tool.ruff.lint]
 select = [
@@ -72,6 +72,13 @@ ignore = [
     "ANN401",  # an explicit `Any` is allowed; mypy strict guards the implicit ones
     "D105",    # missing docstring in magic method
     "D107",    # missing docstring in __init__ (Google style documents it in the class docstring)
+    # Since Python 3.14 annotations are evaluated lazily, so ruff offers to move every import that is used only in an
+    # annotation under `if TYPE_CHECKING:`. FastAPI and Pydantic do evaluate annotations at runtime (to read endpoint
+    # parameters and models), so such a move can break the application, and the gain is only a faster start.
+    # TC004 stays on: it catches an import under `TYPE_CHECKING` that the code needs at runtime.
+    "TC001",
+    "TC002",
+    "TC003",
 ]
 
 [tool.ruff.lint.pydocstyle]
@@ -108,7 +115,7 @@ runtime-evaluated-base-classes = ["pydantic.BaseModel", "pydantic_settings.BaseS
 "migrations/versions/*" = ["D415", "F401"]
 
 [tool.mypy]
-python_version = "3.12"
+python_version = "3.14"
 strict = true
 files = ["src", "tests"]
 plugins = ["pydantic.mypy"]
