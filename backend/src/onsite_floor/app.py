@@ -2,7 +2,7 @@
 
 import asyncio
 import logging
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -11,11 +11,13 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from onsite_floor.core.database import Database, SessionDep
 from onsite_floor.core.exceptions import ServiceUnavailableException
+from onsite_floor.core.feature import Feature
 from onsite_floor.core.http_errors import COMMON_ERROR_RESPONSES, add_exception_handlers
 from onsite_floor.core.logging import configure_logging
 from onsite_floor.core.middleware import RequestContextMiddleware
 from onsite_floor.core.responses import ErrorResponse
 from onsite_floor.core.settings import Settings, get_settings
+from onsite_floor.features.auth.module import auth_feature
 
 logger = logging.getLogger(__name__)
 
@@ -23,12 +25,16 @@ logger = logging.getLogger(__name__)
 # would keep the probe waiting for the driver's own timeout (60 seconds by default).
 _READINESS_TIMEOUT_SECONDS = 3
 
+# Features that are always part of the service. Plugins will be added to them later.
+CORE_FEATURES: tuple[Feature, ...] = (auth_feature,)
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+
+def create_app(settings: Settings | None = None, features: Sequence[Feature] = CORE_FEATURES) -> FastAPI:
     """Build and configure the FastAPI application.
 
     Args:
         settings: Configuration to use. Loaded from the environment when omitted.
+        features: Features to plug in. Tests pass their own small set instead of the default.
 
     Returns:
         A ready-to-serve application instance.
@@ -79,6 +85,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             logger.warning("readiness check failed: %s", type(error).__name__)
             raise ServiceUnavailableException("Database is unavailable", "DATABASE_UNAVAILABLE") from error
         return {"status": "ok"}
+
+    for feature in features:
+        app.include_router(feature.router)
 
     return app
 

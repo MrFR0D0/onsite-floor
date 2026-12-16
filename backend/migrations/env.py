@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 from onsite_floor.core.logging import configure_logging
 from onsite_floor.core.orm import Base
 from onsite_floor.core.settings import get_settings
+from onsite_floor.features.auth.data import models as auth_models
 
 settings = get_settings()
 # Migrations log in the same format as the application, at the level from the same settings.
@@ -24,7 +25,6 @@ database_url = settings.database_url.get_secret_value()
 
 # The description of the tables that Alembic compares the database with to propose migrations. A model registers
 # its table here when its module is imported, so every module with models must be imported above this line.
-# There are no models yet.
 target_metadata = Base.metadata
 
 

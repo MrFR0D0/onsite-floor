@@ -113,6 +113,8 @@ runtime-evaluated-base-classes = ["pydantic.BaseModel", "pydantic_settings.BaseS
 # The first line of a migration is the message given to `alembic revision -m`, which nobody ends with a period.
 # `sa` and `op` are imported by the template, and an empty migration does not use them; ruff cannot remove them safely.
 "migrations/versions/*" = ["D415", "F401"]
+# `env.py` imports the modules with models only for their effect: the tables register themselves in the metadata.
+"migrations/env.py" = ["F401"]
 
 [tool.mypy]
 python_version = "3.14"

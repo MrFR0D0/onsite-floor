@@ -50,3 +50,16 @@ def test_upgrade_works_when_the_extension_is_already_enabled(empty_database_url:
 
     assert "timescaledb" in extensions(empty_database_url), "the extension must stay enabled"
     assert applied_revisions(empty_database_url) != [], "the migration must be recorded even if it had nothing to do"
+
+
+def test_migrations_match_the_models(empty_database_url: str) -> None:
+    """After all migrations the database looks exactly as the models describe it.
+
+    `alembic check` compares the two and fails if a model was changed without a migration. The test makes the same
+    check that runs in CI, so a developer sees the problem before the push.
+    """
+    run_alembic(empty_database_url, "upgrade", "head")
+
+    output = run_alembic(empty_database_url, "check")
+
+    assert "No new upgrade operations detected" in output, f"models and migrations disagree:\n{output}"
