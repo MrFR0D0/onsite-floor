@@ -4,7 +4,7 @@ import pytest
 from sqlalchemy import text
 
 from onsite_floor.core.database import Database
-from tests.db.conftest import truncate_all_tables
+from tests.db.helpers import truncate_all_tables
 
 pytestmark = pytest.mark.db
 

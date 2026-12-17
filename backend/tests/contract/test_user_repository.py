@@ -1,0 +1,93 @@
+"""Contract tests of the user repository: what every implementation must do in the same way.
+
+The tests run on every implementation listed in the `open_repository` fixture: the one in memory and the one in
+PostgreSQL. The same checks passing on both prove that the fast fake and the real thing agree. The PostgreSQL run is
+skipped when the database is unreachable, like every test that needs it.
+"""
+
+from collections.abc import AsyncIterator, Callable
+from contextlib import AbstractAsyncContextManager, asynccontextmanager
+
+import pytest
+
+from onsite_floor.core.database import Database
+from onsite_floor.features.auth.data.memory import MemoryUserRepository
+from onsite_floor.features.auth.data.postgres import PostgresUserRepository
+from onsite_floor.features.auth.domain.exceptions import LoginTakenException
+from onsite_floor.features.auth.domain.repositories import UserRepository
+from onsite_floor.features.auth.domain.user import User
+
+type RepositoryOpener = Callable[[], AbstractAsyncContextManager[UserRepository]]
+
+
+@pytest.fixture(params=["memory", pytest.param("postgres", marks=pytest.mark.db)])
+def open_repository(request: pytest.FixtureRequest) -> RepositoryOpener:
+    """A way to get a repository without users, once for each implementation.
+
+    It is a plain function, not an async fixture: the database fixture is requested only for PostgreSQL, and pytest
+    cannot request an async fixture from inside another one.
+    """
+    if request.param == "memory":
+
+        @asynccontextmanager
+        async def open_memory() -> AsyncIterator[UserRepository]:
+            yield MemoryUserRepository()
+
+        return open_memory
+
+    database: Database = request.getfixturevalue("migrated_database")
+
+    @asynccontextmanager
+    async def open_postgres() -> AsyncIterator[UserRepository]:
+        # The session is never committed: the rows live in its transaction, and closing the session undoes them.
+        async with database.session_factory() as session:
+            yield PostgresUserRepository(session)
+
+    return open_postgres
+
+
+@pytest.fixture
+async def repository(open_repository: RepositoryOpener) -> AsyncIterator[UserRepository]:
+    """A repository without users."""
+    async with open_repository() as opened:
+        yield opened
+
+
+@pytest.mark.anyio
+async def test_a_saved_user_can_be_found_by_login(repository: UserRepository) -> None:
+    """What was added comes back unchanged."""
+    user = User.create("anna", "hash")
+
+    await repository.add(user)
+
+    assert await repository.get_by_login("anna") == user, "the user must be found by his login, as he was saved"
+
+
+@pytest.mark.anyio
+async def test_an_unknown_login_gives_nothing(repository: UserRepository) -> None:
+    """Not finding a user is a normal answer, not an error."""
+    await repository.add(User.create("anna", "hash"))
+
+    assert await repository.get_by_login("boris") is None, "a login nobody has must give None"
+
+
+@pytest.mark.anyio
+async def test_the_login_is_taken_by_the_first_user(repository: UserRepository) -> None:
+    """A second user with the same login is refused, and the first one stays as he was."""
+    first = User.create("anna", "hash-1")
+    await repository.add(first)
+
+    with pytest.raises(LoginTakenException):
+        await repository.add(User.create("anna", "hash-2"))
+
+    assert await repository.get_by_login("anna") == first, "the refused user must not replace the first one"
+
+
+@pytest.mark.anyio
+async def test_a_user_without_a_password_hash_can_be_saved(repository: UserRepository) -> None:
+    """A user of an external service has no hash here."""
+    user = User.create("sso-user", None)
+
+    await repository.add(user)
+
+    assert await repository.get_by_login("sso-user") == user, "a user without a hash must be saved and found"

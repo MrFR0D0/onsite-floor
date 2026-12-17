@@ -14,6 +14,8 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import create_async_engine
 from sqlalchemy.pool import NullPool
 
+from onsite_floor.core.database import Database
+
 # Alembic finds its settings in the `pyproject.toml` of the directory it is started from.
 BACKEND_DIRECTORY = Path(__file__).resolve().parents[2]
 _COMMAND_TIMEOUT_SECONDS = 60
@@ -96,3 +98,25 @@ def run_alembic(url: str, *arguments: str) -> str:
     )
     assert result.returncode == 0, f"`alembic {' '.join(arguments)}` failed:\n{result.stderr}"
     return result.stdout
+
+
+_LIST_TABLES = """
+    SELECT tablename FROM pg_tables
+    WHERE schemaname = 'public' AND tablename <> 'alembic_version'
+"""
+
+
+async def truncate_all_tables(database: Database) -> None:
+    """Delete the rows of every table of the application, keeping the tables and the migration record.
+
+    The tables are taken from the database itself, so a table of any new feature is cleaned without a change here.
+    `alembic_version` stays: without it the database would look as if no migration had been applied.
+    """
+    async with database.engine.begin() as connection:
+        result = await connection.execute(text(_LIST_TABLES))
+        names = result.scalars().all()
+        if names:
+            quote = connection.dialect.identifier_preparer.quote
+            tables = ", ".join(quote(name) for name in names)
+            # The names come from the database catalog and are quoted, so nothing from outside reaches the statement.
+            await connection.execute(text(f"TRUNCATE TABLE {tables} RESTART IDENTITY CASCADE"))  # noqa: S608
