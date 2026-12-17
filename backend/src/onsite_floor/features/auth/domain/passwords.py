@@ -12,6 +12,9 @@ Because of that, the parameters can be made stricter later: old hashes keep work
 of them should be replaced with a new one the next time the user signs in.
 """
 
+import secrets
+from functools import cached_property
+
 from argon2 import PasswordHasher as _Argon2
 from argon2 import Type
 from argon2.exceptions import InvalidHashError, VerificationError
@@ -54,6 +57,10 @@ class PasswordHasher:
         A string that is not a hash at all gives `False` too, and not an error: the caller needs one answer
         ("not accepted"), whatever is wrong with the stored value.
         """
+        return self._verify(password_hash, password)
+
+    def _verify(self, password_hash: str, password: str) -> bool:
+        """The check itself, shared by `verify` and `check_dummy`."""
         try:
             return self._argon2.verify(password_hash, password)
         except VerificationError, InvalidHashError:
@@ -62,3 +69,17 @@ class PasswordHasher:
     def needs_rehash(self, password_hash: str) -> bool:
         """Tell whether the hash was made with weaker parameters than the current ones and should be replaced."""
         return self._argon2.check_needs_rehash(password_hash)
+
+    @cached_property
+    def _dummy_hash(self) -> str:
+        """A hash of a password that nobody knows, made with the parameters of this hasher."""
+        return self.hash(secrets.token_urlsafe(16))
+
+    def check_dummy(self, password: str) -> None:
+        """Do the work of a check against a hash that belongs to nobody, and give no answer.
+
+        Checking a password takes tens of milliseconds, and refusing a login that does not exist would take
+        microseconds. The difference lets anyone ask "is there a user with this login?" and measure the time of the
+        answer. Code that has no hash to check calls this, so that every refusal costs the same.
+        """
+        self._verify(self._dummy_hash, password)

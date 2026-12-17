@@ -41,9 +41,13 @@ def test_shutdown_closes_the_pool(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def _app_with_session_endpoint() -> FastAPI:
     app = create_app(UNREACHABLE)
+    # The sessions are kept alive: an `id` is unique only among live objects, and the memory of a session that was
+    # freed after its request can be given to the next one, so two requests could report the same `id` by chance.
+    seen_sessions: list[AsyncSession] = []
 
     @app.get("/_session")
     async def session_info(session: SessionDep) -> dict[str, object]:
+        seen_sessions.append(session)
         return {"is_session": isinstance(session, AsyncSession), "id": id(session)}
 
     return app

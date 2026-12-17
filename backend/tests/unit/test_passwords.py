@@ -59,3 +59,9 @@ def test_the_defaults_are_the_rfc_9106_low_memory_profile() -> None:
     password_hash = PasswordHasher().hash("correct horse")
 
     assert "$argon2id$v=19$m=65536,t=3,p=4$" in password_hash, f"unexpected parameters in {password_hash}"
+
+
+def test_a_dummy_check_gives_no_answer_and_does_not_fail(hasher: PasswordHasher) -> None:
+    """Code that has nothing to check against can call it with any password, even an empty one."""
+    hasher.check_dummy("correct horse")
+    hasher.check_dummy("")
