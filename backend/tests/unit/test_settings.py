@@ -166,3 +166,32 @@ def test_get_settings_is_cached() -> None:
     get_settings.cache_clear()
 
     assert get_settings() is get_settings(), "get_settings must return the same cached object"
+
+
+def test_session_limits_default_to_two_hours_idle_and_twelve_in_all() -> None:
+    """The defaults suit a working shift: a user who steps away for two hours signs in again; a day never passes."""
+    settings = Settings(_env_file=None)
+
+    assert settings.session_idle_timeout_minutes == 120, "the default idle timeout must be two hours"
+    assert settings.session_max_age_minutes == 720, "the default maximum age must be twelve hours"
+
+
+def test_session_limits_can_be_set_through_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Both limits come from the environment."""
+    monkeypatch.setenv("ONSITE_FLOOR_SESSION_IDLE_TIMEOUT_MINUTES", "30")
+    monkeypatch.setenv("ONSITE_FLOOR_SESSION_MAX_AGE_MINUTES", "480")
+
+    settings = Settings(_env_file=None)
+
+    assert settings.session_idle_timeout_minutes == 30, "the idle timeout from the environment must be applied"
+    assert settings.session_max_age_minutes == 480, "the maximum age from the environment must be applied"
+
+
+@pytest.mark.parametrize(
+    ("idle", "max_age"),
+    [(0, 720), (-5, 720), (120, 0), (121, 120)],
+)
+def test_nonsense_session_limits_are_refused(idle: int, max_age: int) -> None:
+    """A limit of zero or less, and an idle timeout longer than the whole lifetime, stop the application at start."""
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, session_idle_timeout_minutes=idle, session_max_age_minutes=max_age)

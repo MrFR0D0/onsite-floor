@@ -1,9 +1,9 @@
 """Application settings loaded from environment variables."""
 
 from functools import lru_cache
-from typing import Literal
+from typing import Literal, Self
 
-from pydantic import SecretStr, field_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # SQLAlchemy reads the driver from the part after the plus sign; the application is written for asyncpg.
@@ -29,6 +29,11 @@ class Settings(BaseSettings):
     # The default matches the throw-away database from `compose.yaml`. Real deployments must override it.
     database_url: SecretStr = SecretStr("postgresql+asyncpg://onsite_floor:onsite_floor@localhost:5432/onsite_floor")
 
+    # How long a signed-in user may do nothing (every request starts the count again), and how long a session may
+    # live in all, however busy the user is. The first limit that is reached ends the session.
+    session_idle_timeout_minutes: int = Field(default=120, gt=0)
+    session_max_age_minutes: int = Field(default=720, gt=0)
+
     @field_validator("database_url")
     @classmethod
     def _check_database_url(cls, value: SecretStr) -> SecretStr:
@@ -37,6 +42,14 @@ class Settings(BaseSettings):
             msg = f"database URL must start with {_DATABASE_URL_PREFIX!r} (PostgreSQL through the asyncpg driver)"
             raise ValueError(msg)
         return value
+
+    @model_validator(mode="after")
+    def _check_session_limits(self) -> Self:
+        """Refuse an idle timeout that is longer than the whole lifetime: it could never be reached."""
+        if self.session_idle_timeout_minutes > self.session_max_age_minutes:
+            msg = "the session idle timeout must not be longer than the maximum age of a session"
+            raise ValueError(msg)
+        return self
 
 
 @lru_cache
