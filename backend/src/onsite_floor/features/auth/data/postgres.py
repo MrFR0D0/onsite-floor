@@ -1,13 +1,17 @@
 """Storages of the `auth` feature in PostgreSQL."""
 
-from sqlalchemy import select
+import uuid
+from datetime import datetime
+
+from sqlalchemy import delete, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from onsite_floor.core.unit_of_work import SqlUnitOfWork
-from onsite_floor.features.auth.data.models import UserRow
+from onsite_floor.features.auth.data.models import SessionRow, UserRow
 from onsite_floor.features.auth.domain.exceptions import LoginTakenException
-from onsite_floor.features.auth.domain.repositories import UserRepository
+from onsite_floor.features.auth.domain.repositories import SessionRepository, UserRepository
+from onsite_floor.features.auth.domain.session import Session
 from onsite_floor.features.auth.domain.user import User
 
 # The name that the naming convention gives to the unique constraint of `users.login` (see `core/orm.py`).
@@ -65,6 +69,60 @@ class PostgresUserRepository:
         return None if row is None else _to_user(row)
 
 
+def _to_session(row: SessionRow) -> Session:
+    """Make the session of the rules from a row of the table."""
+    return Session(
+        id=row.id,
+        user_id=row.user_id,
+        token_hash=row.token_hash,
+        last_seen_at=row.last_seen_at,
+        expires_at=row.expires_at,
+    )
+
+
+class PostgresSessionRepository:
+    """Sessions in the `sessions` table. It works through the session of a unit of work and never commits."""
+
+    def __init__(self, session: AsyncSession) -> None:
+        """Remember the session of the running unit of work."""
+        self._session = session
+
+    async def add(self, session: Session) -> None:
+        """Save a new session.
+
+        The row is sent to the database at once, so that a mistake (a user who does not exist, for example) shows
+        itself here, where it was made, and not later at the commit.
+        """
+        self._session.add(
+            SessionRow(
+                id=session.id,
+                user_id=session.user_id,
+                token_hash=session.token_hash,
+                last_seen_at=session.last_seen_at,
+                expires_at=session.expires_at,
+            )
+        )
+        await self._session.flush()
+
+    async def get_by_token_hash(self, token_hash: str) -> Session | None:
+        """Find the session of a token by its hash."""
+        # `populate_existing` makes the row show what the database holds now, also when the same row was read
+        # earlier in this operation and changed by `touch` since.
+        statement = (
+            select(SessionRow).where(SessionRow.token_hash == token_hash).execution_options(populate_existing=True)
+        )
+        row = (await self._session.execute(statement)).scalar_one_or_none()
+        return None if row is None else _to_session(row)
+
+    async def touch(self, session_id: uuid.UUID, seen_at: datetime) -> None:
+        """Record that the user was seen at the given moment."""
+        await self._session.execute(update(SessionRow).where(SessionRow.id == session_id).values(last_seen_at=seen_at))
+
+    async def delete(self, session_id: uuid.UUID) -> None:
+        """End the session."""
+        await self._session.execute(delete(SessionRow).where(SessionRow.id == session_id))
+
+
 class SqlAuthUnitOfWork(SqlUnitOfWork):
     """The unit of work of the `auth` feature in PostgreSQL: one session, and repositories that work through it."""
 
@@ -76,3 +134,12 @@ class SqlAuthUnitOfWork(SqlUnitOfWork):
             RuntimeError: When used outside `async with`, where there is no session.
         """
         return PostgresUserRepository(self.session)
+
+    @property
+    def sessions(self) -> SessionRepository:
+        """The sessions of the running operation.
+
+        Raises:
+            RuntimeError: When used outside `async with`, where there is no session.
+        """
+        return PostgresSessionRepository(self.session)

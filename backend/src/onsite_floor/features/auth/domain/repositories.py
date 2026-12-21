@@ -5,8 +5,11 @@ PostgreSQL. The real implementation is in `data/postgres.py`, the one for fast t
 Both must behave in the same way, which the contract tests in `tests/contract` check.
 """
 
+import uuid
+from datetime import datetime
 from typing import Protocol
 
+from onsite_floor.features.auth.domain.session import Session
 from onsite_floor.features.auth.domain.user import User
 
 
@@ -23,4 +26,28 @@ class UserRepository(Protocol):
 
     async def get_by_login(self, login: str) -> User | None:
         """Find a user by login, which must already be normalized (see `normalize_login`). `None` if there is none."""
+        ...
+
+
+class SessionRepository(Protocol):
+    """The storage of sessions. Like every repository, it never commits."""
+
+    async def add(self, session: Session) -> None:
+        """Save a new session of an existing user."""
+        ...
+
+    async def get_by_token_hash(self, token_hash: str) -> Session | None:
+        """Find the session of a token by the hash of the token. `None` if there is none.
+
+        The session is returned as it is, even if its time is over: whether it is still valid is decided by the
+        rules (`SessionPolicy.is_alive`), not by the storage.
+        """
+        ...
+
+    async def touch(self, session_id: uuid.UUID, seen_at: datetime) -> None:
+        """Record that the user was seen at the given moment. A session that does not exist is ignored."""
+        ...
+
+    async def delete(self, session_id: uuid.UUID) -> None:
+        """End the session (signing out). A session that does not exist is ignored: it is already ended."""
         ...

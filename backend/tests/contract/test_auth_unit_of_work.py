@@ -5,28 +5,11 @@ looks at what a later unit of work sees: only what was committed. The PostgreSQL
 unreachable.
 """
 
-from collections.abc import Callable
-
 import pytest
 
-from onsite_floor.core.database import Database
-from onsite_floor.features.auth.data.memory import MemoryAuthStorage
-from onsite_floor.features.auth.data.postgres import SqlAuthUnitOfWork
 from onsite_floor.features.auth.domain.exceptions import LoginTakenException
-from onsite_floor.features.auth.domain.unit_of_work import AuthUnitOfWork
 from onsite_floor.features.auth.domain.user import User
-
-type UnitOfWorkFactory = Callable[[], AuthUnitOfWork]
-
-
-@pytest.fixture(params=["memory", pytest.param("postgres", marks=pytest.mark.db)])
-def make_unit_of_work(request: pytest.FixtureRequest) -> UnitOfWorkFactory:
-    """A way to start a new unit of work on an empty storage, once for each implementation."""
-    if request.param == "memory":
-        return MemoryAuthStorage().unit_of_work
-
-    database: Database = request.getfixturevalue("migrated_database")
-    return lambda: SqlAuthUnitOfWork(database.session_factory)
+from tests.contract.conftest import UnitOfWorkFactory
 
 
 async def _find(make_unit_of_work: UnitOfWorkFactory, login: str) -> User | None:
@@ -154,6 +137,15 @@ async def test_the_repositories_are_not_available_outside_the_block(make_unit_of
 
     with pytest.raises(RuntimeError, match="only available inside"):
         _ = uow.users
+
+
+@pytest.mark.anyio
+async def test_the_sessions_are_not_available_outside_the_block(make_unit_of_work: UnitOfWorkFactory) -> None:
+    """The same rule for the sessions as for the users."""
+    uow = make_unit_of_work()
+
+    with pytest.raises(RuntimeError, match="only available inside"):
+        _ = uow.sessions
 
 
 @pytest.mark.anyio

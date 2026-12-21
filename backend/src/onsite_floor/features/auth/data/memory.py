@@ -1,11 +1,14 @@
 """Storages of the `auth` feature that keep their data in memory. They are for fast tests of the rules."""
 
 import uuid
+from dataclasses import dataclass, replace
+from datetime import datetime
 from types import TracebackType
 from typing import Self
 
 from onsite_floor.features.auth.domain.exceptions import LoginTakenException
-from onsite_floor.features.auth.domain.repositories import UserRepository
+from onsite_floor.features.auth.domain.repositories import SessionRepository, UserRepository
+from onsite_floor.features.auth.domain.session import Session
 from onsite_floor.features.auth.domain.user import User
 
 
@@ -27,16 +30,57 @@ class MemoryUserRepository:
         return next((user for user in self._users.values() if user.login == login), None)
 
 
+class MemorySessionRepository:
+    """Sessions in a dictionary. It behaves like the PostgreSQL repository (the contract tests check that).
+
+    Unlike the table, it does not check that the user of a session exists.
+    """
+
+    def __init__(self, sessions: dict[uuid.UUID, Session] | None = None) -> None:
+        """Start with the given sessions (the dictionary is used as it is, not copied), or with none."""
+        self._sessions: dict[uuid.UUID, Session] = {} if sessions is None else sessions
+
+    async def add(self, session: Session) -> None:
+        """Save a new session."""
+        self._sessions[session.id] = session
+
+    async def get_by_token_hash(self, token_hash: str) -> Session | None:
+        """Find the session of a token by its hash."""
+        return next((session for session in self._sessions.values() if session.token_hash == token_hash), None)
+
+    async def touch(self, session_id: uuid.UUID, seen_at: datetime) -> None:
+        """Record that the user was seen at the given moment; a session that does not exist is ignored."""
+        session = self._sessions.get(session_id)
+        if session is not None:
+            self._sessions[session_id] = replace(session, last_seen_at=seen_at)
+
+    async def delete(self, session_id: uuid.UUID) -> None:
+        """End the session; a session that does not exist is ignored."""
+        self._sessions.pop(session_id, None)
+
+
+@dataclass
+class _Data:
+    """Everything the memory "database" of the `auth` feature holds: users and sessions."""
+
+    users: dict[uuid.UUID, User]
+    sessions: dict[uuid.UUID, Session]
+
+    def copy(self) -> _Data:
+        """A copy with dictionaries of their own; the objects in them are frozen, so they can be shared."""
+        return _Data(users=dict(self.users), sessions=dict(self.sessions))
+
+
 class MemoryAuthStorage:
-    """What the memory "database" of the `auth` feature holds: the committed users, shared by all units of work.
+    """What the memory "database" of the `auth` feature holds: the committed data, shared by all units of work.
 
     In a test it plays the role of the PostgreSQL database: an operation that is committed in one unit of work is
     seen by the next one.
     """
 
     def __init__(self) -> None:
-        """Start with no users."""
-        self.users: dict[uuid.UUID, User] = {}
+        """Start with nothing."""
+        self.committed = _Data(users={}, sessions={})
 
     def unit_of_work(self) -> MemoryAuthUnitOfWork:
         """Start a new unit of work on this storage, the way `SqlAuthUnitOfWork` is made from a session factory."""
@@ -54,7 +98,7 @@ class MemoryAuthUnitOfWork:
     def __init__(self, storage: MemoryAuthStorage) -> None:
         """Remember the storage; the operation starts working on its copy when the block starts."""
         self._storage = storage
-        self._working_users: dict[uuid.UUID, User] | None = None
+        self._working: _Data | None = None
 
     @property
     def users(self) -> UserRepository:
@@ -63,21 +107,27 @@ class MemoryAuthUnitOfWork:
         Raises:
             RuntimeError: When used outside `async with`.
         """
-        if self._working_users is None:
-            msg = "UnitOfWork.users is only available inside `async with`"
-            raise RuntimeError(msg)
-        return MemoryUserRepository(self._working_users)
+        return MemoryUserRepository(self._running().users)
+
+    @property
+    def sessions(self) -> SessionRepository:
+        """The sessions of the running operation.
+
+        Raises:
+            RuntimeError: When used outside `async with`.
+        """
+        return MemorySessionRepository(self._running().sessions)
 
     async def __aenter__(self) -> Self:
-        """Start the operation with a copy of the committed users.
+        """Start the operation with a copy of the committed data.
 
         Raises:
             RuntimeError: When this unit of work is already running; one block is one transaction.
         """
-        if self._working_users is not None:
+        if self._working is not None:
             msg = "UnitOfWork is already running; use a new one for a separate operation"
             raise RuntimeError(msg)
-        self._working_users = dict(self._storage.users)
+        self._working = self._storage.committed.copy()
         return self
 
     async def __aexit__(
@@ -87,19 +137,24 @@ class MemoryAuthUnitOfWork:
         traceback: TracebackType | None,
     ) -> None:
         """End the operation; whatever was not committed is thrown away. An error raised inside the block goes on."""
-        self._working_users = None
+        self._working = None
 
     async def commit(self) -> None:
-        """Save everything done in this block: the storage gets the users as they are now."""
-        self._storage.users = dict(self._working())
+        """Save everything done in this block: the storage gets the data as it is now."""
+        self._storage.committed = self._running().copy()
 
     async def rollback(self) -> None:
         """Throw away everything done since the start of the block or the last `commit()`."""
-        self._working_users = dict(self._storage.users)
+        # The dictionaries are refilled, not replaced, so that a repository taken earlier sees the restored data.
+        working, committed = self._running(), self._storage.committed
+        working.users.clear()
+        working.users.update(committed.users)
+        working.sessions.clear()
+        working.sessions.update(committed.sessions)
 
-    def _working(self) -> dict[uuid.UUID, User]:
-        """The users of the running block."""
-        if self._working_users is None:
+    def _running(self) -> _Data:
+        """The data of the running block."""
+        if self._working is None:
             msg = "UnitOfWork is only available inside `async with`"
             raise RuntimeError(msg)
-        return self._working_users
+        return self._working
