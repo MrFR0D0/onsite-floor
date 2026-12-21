@@ -131,6 +131,9 @@ warn_required_dynamic_aliases = true
 [tool.alembic]
 # Where the migration scripts live, relative to this file.
 script_location = "%(here)s/migrations"
+# The time in the file name and in the `Create Date` line is UTC, whatever the time zone of the computer: the same
+# moment looks the same for every developer, and the same as the times in the database (see `core/orm.py`).
+timezone = "UTC"
 # A date in the file name keeps the migrations sorted in the order they were written.
 file_template = "%%(year)d_%%(month).2d_%%(day).2d_%%(hour).2d%%(minute).2d-%%(rev)s_%%(slug)s"
 
