@@ -11,7 +11,14 @@ from collections.abc import Iterator
 import pytest
 
 from onsite_floor.core.settings import Settings
-from tests.db.helpers import applied_revisions, execute_without_transaction, extensions, run_alembic, temporary_database
+from tests.db.helpers import (
+    applied_revisions,
+    execute_without_transaction,
+    extensions,
+    fetch_first_column,
+    run_alembic,
+    temporary_database,
+)
 
 pytestmark = pytest.mark.db
 
@@ -63,3 +70,29 @@ def test_migrations_match_the_models(empty_database_url: str) -> None:
     output = run_alembic(empty_database_url, "check")
 
     assert "No new upgrade operations detected" in output, f"models and migrations disagree:\n{output}"
+
+
+def test_the_administrator_role_exists_after_the_migrations(empty_database_url: str) -> None:
+    """A fresh database already has the administrator role with the permission to do everything.
+
+    The test database fixture empties the tables before each test, so this is the only place where the seed is seen.
+    """
+    run_alembic(empty_database_url, "upgrade", "head")
+
+    roles = asyncio.run(fetch_first_column(empty_database_url, "SELECT name || ':' || is_system FROM roles"))
+    permissions = asyncio.run(fetch_first_column(empty_database_url, "SELECT permission FROM role_permissions"))
+
+    assert roles == ["admin:true"], "the only seeded role is the system role `admin`"
+    assert permissions == ["*"], "the administrator holds the single permission `*`"
+
+
+def test_the_administrator_role_is_removed_by_the_downgrade(empty_database_url: str) -> None:
+    """Reverting the seed migration takes the role away together with its permissions."""
+    run_alembic(empty_database_url, "upgrade", "head")
+
+    run_alembic(empty_database_url, "downgrade", "-1")
+
+    roles = asyncio.run(fetch_first_column(empty_database_url, "SELECT name FROM roles"))
+    permissions = asyncio.run(fetch_first_column(empty_database_url, "SELECT permission FROM role_permissions"))
+    assert roles == [], "the downgrade must remove the role"
+    assert permissions == [], "the permissions must go away with the role"

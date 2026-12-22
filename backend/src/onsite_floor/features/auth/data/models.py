@@ -3,10 +3,10 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, String, Text, func, true
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, PrimaryKeyConstraint, String, Text, false, func, true
 from sqlalchemy.orm import Mapped, mapped_column
 
-from onsite_floor.core.orm import StandardTable
+from onsite_floor.core.orm import Base, StandardTable
 from onsite_floor.core.utils import utc_now
 
 
@@ -53,3 +53,51 @@ class SessionRow(StandardTable):
     last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, server_default=func.now())
     # The moment after which the session is over, whatever the user does.
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class RoleRow(StandardTable):
+    """A role: a named set of permissions that can be given to users, for example `technologist`.
+
+    The roles that the service needs to work (`is_system`) are made by the migrations and cannot be deleted; an
+    administrator may add roles of his own.
+    """
+
+    __tablename__ = "roles"
+    __table_args__ = (CheckConstraint("name = lower(name)", name="name_is_lowercase"),)
+
+    name: Mapped[str] = mapped_column(String(64), unique=True)
+    is_system: Mapped[bool] = mapped_column(default=False, server_default=false())
+
+
+class RolePermissionRow(Base):
+    """One permission of a role.
+
+    The permission is a short code written by the feature that checks it, `<area>.<action>` (`equipment.write`), or
+    `*`, which stands for every permission, present and future (the administrator has it). There is no table of
+    permissions: a feature, or a plugin, starts using a new code without a change here. A role has each permission
+    once, so the role and the code together are the key.
+    """
+
+    __tablename__ = "role_permissions"
+    __table_args__ = (
+        PrimaryKeyConstraint("role_id", "permission"),
+        CheckConstraint(
+            r"permission = '*' OR permission ~ '^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$'", name="permission_format"
+        ),
+    )
+
+    # The permissions go away with their role.
+    role_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("roles.id", ondelete="CASCADE"))
+    permission: Mapped[str] = mapped_column(String(128))
+
+
+class UserRoleRow(Base):
+    """A role given to a user. A user may have several roles, and has the permissions of all of them."""
+
+    __tablename__ = "user_roles"
+    __table_args__ = (PrimaryKeyConstraint("user_id", "role_id"),)
+
+    # The roles of a user go away with him.
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    # A role that somebody still has cannot be deleted by accident: its members must be taken off it first.
+    role_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("roles.id", ondelete="RESTRICT"), index=True)
