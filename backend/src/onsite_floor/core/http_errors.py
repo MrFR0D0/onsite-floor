@@ -9,6 +9,7 @@ offending fields as `{"field": ..., "message": ...}`. The frontend picks its own
 """
 
 import logging
+import math
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from http import HTTPStatus
 from typing import Any
@@ -26,6 +27,7 @@ from onsite_floor.core.exceptions import (
     GatewayUnavailableException,
     ObjectNotFoundException,
     ServiceUnavailableException,
+    TooManyRequestsException,
     ValidationException,
 )
 from onsite_floor.core.request_context import REQUEST_ID_HEADER
@@ -46,6 +48,7 @@ _STATUS_BY_EXCEPTION: dict[type[DomainException], int] = {
     ValidationException: 422,
     AuthenticationException: 401,
     AuthorizationException: 403,
+    TooManyRequestsException: 429,
     GatewayUnavailableException: 502,
     ServiceUnavailableException: 503,
 }
@@ -95,7 +98,11 @@ def _make_handler(status_code: int) -> ErrorHandler:
             # Unreachable: only DomainException subclasses are registered. Re-raise rather than guess.
             raise exc
         logger.info("domain error %s on %s %s", exc.code, request.method, request.url.path)
-        return _error_response(status_code, exc.message, exc.code)
+        headers = None
+        if isinstance(exc, TooManyRequestsException) and exc.retry_after is not None:
+            # The standard header takes whole seconds; rounding down would invite the caller a moment too early.
+            headers = {"Retry-After": str(math.ceil(exc.retry_after.total_seconds()))}
+        return _error_response(status_code, exc.message, exc.code, headers=headers)
 
     return handler
 

@@ -3,7 +3,12 @@
 from typing import Protocol
 
 from onsite_floor.core.unit_of_work import UnitOfWork
-from onsite_floor.features.auth.domain.repositories import RoleRepository, SessionRepository, UserRepository
+from onsite_floor.features.auth.domain.repositories import (
+    FailedLoginRepository,
+    RoleRepository,
+    SessionRepository,
+    UserRepository,
+)
 
 
 class AuthUnitOfWork(UnitOfWork, Protocol):
@@ -13,7 +18,7 @@ class AuthUnitOfWork(UnitOfWork, Protocol):
             await uow.users.add(user)
             await uow.commit()
 
-    `users`, `sessions` and `roles` are available only inside `async with`.
+    The repositories are available only inside `async with`.
     """
 
     @property
@@ -29,4 +34,9 @@ class AuthUnitOfWork(UnitOfWork, Protocol):
     @property
     def roles(self) -> RoleRepository:
         """The roles of users in the running operation."""
+        ...
+
+    @property
+    def failed_logins(self) -> FailedLoginRepository:
+        """The counts of wrong attempts to sign in, in the running operation."""
         ...

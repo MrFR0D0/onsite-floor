@@ -131,8 +131,17 @@ def test_every_refusal_to_sign_in_looks_the_same_and_sets_no_cookie(world: World
         {"login": "a" * 65, "password": _PASSWORD},
         {"login": "anna", "password": "p" * 1025},
         {"login": "anna", "password": _PASSWORD, "role": "admin"},
+        {"login": "an\x00na", "password": _PASSWORD},
     ],
-    ids=["no password", "empty login", "empty password", "login too long", "password too long", "extra field"],
+    ids=[
+        "no password",
+        "empty login",
+        "empty password",
+        "login too long",
+        "password too long",
+        "extra field",
+        "zero byte in the login",
+    ],
 )
 def test_a_malformed_sign_in_is_refused_before_anything_is_checked(world: World, body: dict[str, str]) -> None:
     """A request of the wrong shape never reaches the password check, so it cannot make the server work for nothing."""
@@ -291,3 +300,40 @@ def test_any_endpoint_of_any_feature_gets_the_csrf_check_with_the_signed_in_user
     response = world.client.post("/api/_probe", headers=csrf)
     assert response.status_code == 200, response.text
     assert response.json() == {"login": "anna"}, "with the token the endpoint must see who is calling"
+
+
+def test_too_many_wrong_passwords_make_the_next_attempt_wait(world: World) -> None:
+    """Five mistakes, then 429 with the time to wait, even for the right password; after the pause it works."""
+    wrong = {"login": "anna", "password": "guess"}
+    right = {"login": "anna", "password": _PASSWORD}
+    for _ in range(5):
+        assert world.client.post("/api/auth/login", json=wrong).status_code == 401
+    world.clock.moment += timedelta(seconds=9.5)
+
+    refused = world.client.post("/api/auth/login", json=right)
+
+    assert refused.status_code == 429, refused.text
+    assert refused.json()["code"] == "TOO_MANY_FAILED_LOGINS"
+    assert refused.headers["retry-after"] == "21", "20.5 seconds are left, rounded up to whole ones"
+    assert "set-cookie" not in refused.headers, "a refusal must not set a cookie"
+    world.clock.moment += timedelta(seconds=21)
+    assert world.client.post("/api/auth/login", json=right).status_code == 200, "after the pause the user gets in"
+
+
+def test_the_pause_does_not_touch_who_is_already_signed_in(world: World) -> None:
+    """Mistakes made on purpose under Anna's login do not stop her work."""
+    _sign_in(world)
+    stranger = TestClient(world.app, base_url="https://testserver")
+    for _ in range(6):
+        refused = stranger.post("/api/auth/login", json={"login": "anna", "password": "guess"})
+    assert refused.status_code == 429, "the login must be paused"
+
+    assert world.client.get("/api/auth/me").status_code == 200, "her session must go on working"
+
+
+def test_the_number_of_attempts_comes_from_the_settings(world: World) -> None:
+    """With the limit of one, the second attempt already waits."""
+    world.app.state.settings = Settings(login_attempts_before_pause=1)
+    wrong = {"login": "anna", "password": "guess"}
+
+    assert [world.client.post("/api/auth/login", json=wrong).status_code for _ in range(2)] == [401, 429]

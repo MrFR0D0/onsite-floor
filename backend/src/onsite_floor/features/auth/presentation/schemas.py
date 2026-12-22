@@ -18,7 +18,8 @@ class LoginRequest(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    login: str = Field(min_length=1, max_length=MAX_LOGIN_LENGTH)
+    # PostgreSQL cannot take a zero byte in a text: without the pattern such a login would end in an error 500.
+    login: str = Field(min_length=1, max_length=MAX_LOGIN_LENGTH, pattern=r"^[^\x00]*$")
     password: str = Field(min_length=1, max_length=MAX_PASSWORD_LENGTH)
 
 

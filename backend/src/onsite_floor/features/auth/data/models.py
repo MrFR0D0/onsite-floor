@@ -101,3 +101,21 @@ class UserRoleRow(Base):
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
     # A role that somebody still has cannot be deleted by accident: its members must be taken off it first.
     role_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("roles.id", ondelete="RESTRICT"), index=True)
+
+
+class FailedLoginRow(Base):
+    """The wrong attempts to sign in with one login, whether a user with this login exists or not.
+
+    Counting the unknown logins too keeps the answers the same for all of them: a pause that only the real logins
+    get would tell an attacker which ones are real. That is also why this is not a pair of columns in `users`.
+    """
+
+    __tablename__ = "failed_logins"
+    __table_args__ = (CheckConstraint("failed_count > 0", name="failed_count_is_positive"),)
+
+    # The SHA-256 of the login as text (64 hexadecimal characters), not the login: people type a password into the
+    # login field by mistake, and it must not end up here. The hash also fits whatever a stranger may send.
+    login_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    failed_count: Mapped[int]
+    # The pause counts from this moment. It is indexed for the removal of old rows.
+    last_failed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)

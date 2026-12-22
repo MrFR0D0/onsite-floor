@@ -15,6 +15,7 @@ from onsite_floor.core.settings import Settings
 from onsite_floor.core.utils import utc_now
 from onsite_floor.features.auth.data.postgres import SqlAuthUnitOfWork
 from onsite_floor.features.auth.domain.authenticate import AuthenticateInteractor
+from onsite_floor.features.auth.domain.login_throttle import LoginThrottle
 from onsite_floor.features.auth.domain.passwords import PasswordHasher
 from onsite_floor.features.auth.domain.permissions import check_permission_code, is_allowed
 from onsite_floor.features.auth.domain.session import Session, SessionPolicy
@@ -51,6 +52,14 @@ def get_session_policy(settings: Annotated[Settings, Depends(get_app_settings)])
     )
 
 
+def get_login_throttle(settings: Annotated[Settings, Depends(get_app_settings)]) -> LoginThrottle:
+    """The rules of the pauses after wrong attempts to sign in, from the settings."""
+    return LoginThrottle(
+        attempts_before_pause=settings.login_attempts_before_pause,
+        max_pause=timedelta(minutes=settings.login_max_pause_minutes),
+    )
+
+
 def get_clock() -> Callable[[], datetime]:
     """The clock of the application. Tests replace it to make time pass without waiting."""
     return utc_now
@@ -60,6 +69,7 @@ SettingsDep = Annotated[Settings, Depends(get_app_settings)]
 AuthUnitOfWorkDep = Annotated[AuthUnitOfWork, Depends(get_auth_unit_of_work)]
 PasswordHasherDep = Annotated[PasswordHasher, Depends(get_password_hasher)]
 SessionPolicyDep = Annotated[SessionPolicy, Depends(get_session_policy)]
+LoginThrottleDep = Annotated[LoginThrottle, Depends(get_login_throttle)]
 ClockDep = Annotated[Callable[[], datetime], Depends(get_clock)]
 
 

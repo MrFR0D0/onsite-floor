@@ -8,7 +8,13 @@ from types import TracebackType
 from typing import Self
 
 from onsite_floor.features.auth.domain.exceptions import LoginTakenException, RoleNotFoundException
-from onsite_floor.features.auth.domain.repositories import RoleRepository, SessionRepository, UserRepository
+from onsite_floor.features.auth.domain.login_throttle import FailedLogins
+from onsite_floor.features.auth.domain.repositories import (
+    FailedLoginRepository,
+    RoleRepository,
+    SessionRepository,
+    UserRepository,
+)
 from onsite_floor.features.auth.domain.session import Session
 from onsite_floor.features.auth.domain.user import User
 
@@ -91,14 +97,38 @@ class MemoryRoleRepository:
         self._user_roles.add((user_id, role_name))
 
 
+class MemoryFailedLoginRepository:
+    """Counts of wrong attempts in a dictionary. It behaves like the PostgreSQL repository.
+
+    Unlike it, it does not make other operations wait: the memory storage does not imitate several at once.
+    """
+
+    def __init__(self, failed_logins: dict[str, FailedLogins]) -> None:
+        """Use the given dictionary as it is, not copied."""
+        self._failed_logins = failed_logins
+
+    async def get_for_update(self, login: str) -> FailedLogins | None:
+        """Read the count of a login."""
+        return self._failed_logins.get(login)
+
+    async def save(self, login: str, failed: FailedLogins) -> None:
+        """Record the count of a login."""
+        self._failed_logins[login] = failed
+
+    async def delete(self, login: str) -> None:
+        """Forget the wrong attempts of a login."""
+        self._failed_logins.pop(login, None)
+
+
 @dataclass
 class _Data:
-    """Everything the memory "database" of the `auth` feature holds: users, sessions, roles and who has them."""
+    """Everything the memory "database" of the `auth` feature holds."""
 
     users: dict[uuid.UUID, User]
     sessions: dict[uuid.UUID, Session]
     roles: dict[str, frozenset[str]]
     user_roles: set[tuple[uuid.UUID, str]]
+    failed_logins: dict[str, FailedLogins]
 
     def copy(self) -> _Data:
         """A copy with containers of their own; the objects in them are immutable, so they can be shared."""
@@ -107,6 +137,7 @@ class _Data:
             sessions=dict(self.sessions),
             roles=dict(self.roles),
             user_roles=set(self.user_roles),
+            failed_logins=dict(self.failed_logins),
         )
 
 
@@ -119,7 +150,7 @@ class MemoryAuthStorage:
 
     def __init__(self) -> None:
         """Start with nothing."""
-        self.committed = _Data(users={}, sessions={}, roles={}, user_roles=set())
+        self.committed = _Data(users={}, sessions={}, roles={}, user_roles=set(), failed_logins={})
 
     def add_role(self, name: str, permissions: Iterable[str] = ()) -> None:
         """Create a role, the way a migration does it in PostgreSQL. Call it before the units of work start."""
@@ -171,6 +202,15 @@ class MemoryAuthUnitOfWork:
         working = self._running()
         return MemoryRoleRepository(working.roles, working.user_roles)
 
+    @property
+    def failed_logins(self) -> FailedLoginRepository:
+        """The counts of wrong attempts in the running operation.
+
+        Raises:
+            RuntimeError: When used outside `async with`.
+        """
+        return MemoryFailedLoginRepository(self._running().failed_logins)
+
     async def __aenter__(self) -> Self:
         """Start the operation with a copy of the committed data.
 
@@ -208,6 +248,8 @@ class MemoryAuthUnitOfWork:
         working.roles.update(committed.roles)
         working.user_roles.clear()
         working.user_roles.update(committed.user_roles)
+        working.failed_logins.clear()
+        working.failed_logins.update(committed.failed_logins)
 
     def _running(self) -> _Data:
         """The data of the running block."""

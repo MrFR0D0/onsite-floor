@@ -34,6 +34,11 @@ class Settings(BaseSettings):
     session_idle_timeout_minutes: int = Field(default=120, gt=0)
     session_max_age_minutes: int = Field(default=720, gt=0)
 
+    # The protection against guessing passwords: which wrong attempt in a row starts the pauses, and how long a pause
+    # may grow. The bounds keep a typo from switching the protection off or locking people out for days.
+    login_attempts_before_pause: int = Field(default=5, ge=1, le=20)
+    login_max_pause_minutes: int = Field(default=15, ge=1, le=1440)
+
     # The cookie that holds the session token is sent by the browser only over HTTPS when this is true (and it is
     # then named `__Host-session`). Turn it off only for a network without TLS that nobody untrusted can reach: over
     # plain HTTP the password and the token travel in the clear. The right fix is TLS in front of the service.

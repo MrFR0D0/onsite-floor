@@ -9,6 +9,7 @@ import uuid
 from datetime import datetime
 from typing import Protocol
 
+from onsite_floor.features.auth.domain.login_throttle import FailedLogins
 from onsite_floor.features.auth.domain.session import Session
 from onsite_floor.features.auth.domain.user import User
 
@@ -79,4 +80,27 @@ class RoleRepository(Protocol):
         Raises:
             RoleNotFoundException: When there is no role with this name.
         """
+        ...
+
+
+class FailedLoginRepository(Protocol):
+    """The count of wrong attempts to sign in, for each login. Like every repository, it never commits.
+
+    The logins must already be normalized (see `normalize_login`). They do not have to belong to a user.
+    """
+
+    async def get_for_update(self, login: str) -> FailedLogins | None:
+        """Read the count of a login and hold it until the end of the transaction. `None` if there is none.
+
+        Another operation that asks for the same login waits until this one ends. So when many attempts arrive at
+        once, each sees the ones before it, and none is lost from the count. Keep the transaction short.
+        """
+        ...
+
+    async def save(self, login: str, failed: FailedLogins) -> None:
+        """Record the count of a login in place of the one that was there."""
+        ...
+
+    async def delete(self, login: str) -> None:
+        """Forget the wrong attempts of a login. If there are none, nothing happens."""
         ...

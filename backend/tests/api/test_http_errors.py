@@ -16,6 +16,7 @@ from onsite_floor.core.exceptions import (
     GatewayUnavailableException,
     ObjectNotFoundException,
     ServiceUnavailableException,
+    TooManyRequestsException,
     ValidationException,
 )
 from onsite_floor.core.settings import Settings
@@ -26,6 +27,7 @@ STATUS_BY_CATEGORY = [
     (ValidationException, 422),
     (AuthenticationException, 401),
     (AuthorizationException, 403),
+    (TooManyRequestsException, 429),
     (GatewayUnavailableException, 502),
     (ServiceUnavailableException, 503),
 ]

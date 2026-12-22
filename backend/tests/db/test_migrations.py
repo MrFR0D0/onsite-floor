@@ -90,7 +90,8 @@ def test_the_administrator_role_is_removed_by_the_downgrade(empty_database_url: 
     """Reverting the seed migration takes the role away together with its permissions."""
     run_alembic(empty_database_url, "upgrade", "head")
 
-    run_alembic(empty_database_url, "downgrade", "-1")
+    # The revision just before the seed, by its number: "one step back" would mean another migration later.
+    run_alembic(empty_database_url, "downgrade", "467d08be61e3")
 
     roles = asyncio.run(fetch_first_column(empty_database_url, "SELECT name FROM roles"))
     permissions = asyncio.run(fetch_first_column(empty_database_url, "SELECT permission FROM role_permissions"))

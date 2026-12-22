@@ -195,3 +195,29 @@ def test_nonsense_session_limits_are_refused(idle: int, max_age: int) -> None:
     """A limit of zero or less, and an idle timeout longer than the whole lifetime, stop the application at start."""
     with pytest.raises(ValidationError):
         Settings(_env_file=None, session_idle_timeout_minutes=idle, session_max_age_minutes=max_age)
+
+
+def test_login_pauses_default_to_five_attempts_and_fifteen_minutes() -> None:
+    """The defaults forgive a few typos and leave a guessing program about a hundred attempts a day."""
+    settings = Settings(_env_file=None)
+
+    assert settings.login_attempts_before_pause == 5, "the pauses must start at the fifth mistake by default"
+    assert settings.login_max_pause_minutes == 15, "the longest pause must be fifteen minutes by default"
+
+
+def test_login_pauses_can_be_set_through_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Both numbers come from the environment."""
+    monkeypatch.setenv("ONSITE_FLOOR_LOGIN_ATTEMPTS_BEFORE_PAUSE", "3")
+    monkeypatch.setenv("ONSITE_FLOOR_LOGIN_MAX_PAUSE_MINUTES", "60")
+
+    settings = Settings(_env_file=None)
+
+    assert settings.login_attempts_before_pause == 3, "the number of attempts from the environment must be applied"
+    assert settings.login_max_pause_minutes == 60, "the longest pause from the environment must be applied"
+
+
+@pytest.mark.parametrize(("attempts", "minutes"), [(0, 15), (21, 15), (5, 0), (5, 1441)])
+def test_login_pauses_that_switch_the_protection_off_are_refused(attempts: int, minutes: int) -> None:
+    """Numbers outside the bounds stop the application at start."""
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, login_attempts_before_pause=attempts, login_max_pause_minutes=minutes)

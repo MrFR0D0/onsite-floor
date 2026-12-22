@@ -13,6 +13,7 @@ from onsite_floor.features.auth.presentation.dependencies import (
     AuthUnitOfWorkDep,
     ClockDep,
     CurrentUserDep,
+    LoginThrottleDep,
     PasswordHasherDep,
     SessionPolicyDep,
     SettingsDep,
@@ -33,7 +34,14 @@ _NO_STORE = {"Cache-Control": "no-store"}
 @router.post(
     "/login",
     summary="Sign in",
-    responses={401: {"model": ErrorResponse, "description": "Wrong login or password (`INVALID_CREDENTIALS`)"}},
+    responses={
+        401: {"model": ErrorResponse, "description": "Wrong login or password (`INVALID_CREDENTIALS`)"},
+        429: {
+            "model": ErrorResponse,
+            "description": "Too many wrong attempts (`TOO_MANY_FAILED_LOGINS`); `Retry-After` says how long to wait",
+            "headers": {"Retry-After": {"description": "Seconds to wait", "schema": {"type": "integer"}}},
+        },
+    },
 )
 async def login(
     body: LoginRequest,
@@ -42,10 +50,11 @@ async def login(
     uow: AuthUnitOfWorkDep,
     hasher: PasswordHasherDep,
     policy: SessionPolicyDep,
+    throttle: LoginThrottleDep,
     now: ClockDep,
 ) -> ItemResponse[SignedInUserResponse]:
     """Check the login and the password. On success the session cookie is set and the user is returned."""
-    signed_in = await SignInInteractor(uow, hasher, policy, now).execute(body.login, body.password)
+    signed_in = await SignInInteractor(uow, hasher, policy, throttle, now).execute(body.login, body.password)
     set_session_cookie(response, settings, policy, signed_in.token)
     response.headers.update(_NO_STORE)
     csrf_token = csrf_token_for(signed_in.token)

@@ -9,6 +9,7 @@ from onsite_floor.core.exceptions import AuthenticationException
 from onsite_floor.features.auth.data.memory import MemoryAuthStorage
 from onsite_floor.features.auth.domain.authenticate import AuthenticateInteractor
 from onsite_floor.features.auth.domain.exceptions import InvalidCredentialsException
+from onsite_floor.features.auth.domain.login_throttle import LoginThrottle
 from onsite_floor.features.auth.domain.passwords import PasswordHasher
 from onsite_floor.features.auth.domain.session import SessionPolicy
 from onsite_floor.features.auth.domain.sign_in import SignedIn, SignInInteractor
@@ -17,6 +18,7 @@ from onsite_floor.features.auth.domain.tokens import hash_token
 from onsite_floor.features.auth.domain.user import User
 
 _PASSWORD = "correct horse"  # noqa: S105
+_THROTTLE = LoginThrottle(attempts_before_pause=5, max_pause=timedelta(minutes=15))
 _POLICY = SessionPolicy(idle_timeout=timedelta(hours=2), max_age=timedelta(hours=12))
 
 
@@ -65,7 +67,7 @@ async def _add_user(storage: MemoryAuthStorage, hasher: PasswordHasher, *, activ
 
 async def _sign_in(storage: MemoryAuthStorage, hasher: PasswordHasher, clock: Clock) -> SignedIn:
     """Sign anna in."""
-    return await SignInInteractor(storage.unit_of_work(), hasher, _POLICY, clock).execute("anna", _PASSWORD)
+    return await SignInInteractor(storage.unit_of_work(), hasher, _POLICY, _THROTTLE, clock).execute("anna", _PASSWORD)
 
 
 async def _authenticate(storage: MemoryAuthStorage, clock: Clock, token: str) -> User:
@@ -102,7 +104,7 @@ async def test_a_refused_sign_in_leaves_no_session(
     await _add_user(storage, hasher)
 
     with pytest.raises(InvalidCredentialsException):
-        await SignInInteractor(storage.unit_of_work(), hasher, _POLICY, clock).execute("anna", "wrong")
+        await SignInInteractor(storage.unit_of_work(), hasher, _POLICY, _THROTTLE, clock).execute("anna", "wrong")
 
     assert _stored_sessions(storage) == [], "a refused sign-in must not create a session"
 

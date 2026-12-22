@@ -1,17 +1,31 @@
 """Storages of the `auth` feature in PostgreSQL."""
 
+import hashlib
 import uuid
 from datetime import datetime
 
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from onsite_floor.core.unit_of_work import SqlUnitOfWork
-from onsite_floor.features.auth.data.models import RolePermissionRow, RoleRow, SessionRow, UserRoleRow, UserRow
+from onsite_floor.features.auth.data.models import (
+    FailedLoginRow,
+    RolePermissionRow,
+    RoleRow,
+    SessionRow,
+    UserRoleRow,
+    UserRow,
+)
 from onsite_floor.features.auth.domain.exceptions import LoginTakenException, RoleNotFoundException
-from onsite_floor.features.auth.domain.repositories import RoleRepository, SessionRepository, UserRepository
+from onsite_floor.features.auth.domain.login_throttle import FailedLogins
+from onsite_floor.features.auth.domain.repositories import (
+    FailedLoginRepository,
+    RoleRepository,
+    SessionRepository,
+    UserRepository,
+)
 from onsite_floor.features.auth.domain.session import Session
 from onsite_floor.features.auth.domain.user import User
 
@@ -165,6 +179,43 @@ class PostgresRoleRepository:
         await self._session.execute(statement)
 
 
+class PostgresFailedLoginRepository:
+    """Counts of wrong attempts in the `failed_logins` table. It never commits."""
+
+    def __init__(self, session: AsyncSession) -> None:
+        """Remember the session of the running unit of work."""
+        self._session = session
+
+    async def get_for_update(self, login: str) -> FailedLogins | None:
+        """Read the count of a login and make other operations with the same login wait."""
+        digest = hashlib.sha256(login.encode()).digest()
+        # `SELECT ... FOR UPDATE` locks a row, and before the first mistake there is no row to lock. An advisory lock
+        # is a lock on a number: here on one made from the login. PostgreSQL lets it go when the transaction ends.
+        lock_key = int.from_bytes(digest[:8], signed=True)
+        await self._session.execute(select(func.pg_advisory_xact_lock(lock_key)))
+        # This must be a statement of its own: it starts after the wait, so it sees what the others have committed.
+        statement = select(FailedLoginRow.failed_count, FailedLoginRow.last_failed_at).where(
+            FailedLoginRow.login_hash == digest.hex()
+        )
+        row = (await self._session.execute(statement)).one_or_none()
+        return None if row is None else FailedLogins(count=row.failed_count, last_at=row.last_failed_at)
+
+    async def save(self, login: str, failed: FailedLogins) -> None:
+        """Record the count of a login: a new row, or new values in the one that is there."""
+        values = {"failed_count": failed.count, "last_failed_at": failed.last_at}
+        statement = insert(FailedLoginRow).values(login_hash=_hash_login(login), **values)
+        await self._session.execute(statement.on_conflict_do_update(index_elements=["login_hash"], set_=values))
+
+    async def delete(self, login: str) -> None:
+        """Forget the wrong attempts of a login."""
+        await self._session.execute(delete(FailedLoginRow).where(FailedLoginRow.login_hash == _hash_login(login)))
+
+
+def _hash_login(login: str) -> str:
+    """The form in which the table keeps a login (see `FailedLoginRow.login_hash`)."""
+    return hashlib.sha256(login.encode()).hexdigest()
+
+
 class SqlAuthUnitOfWork(SqlUnitOfWork):
     """The unit of work of the `auth` feature in PostgreSQL: one session, and repositories that work through it."""
 
@@ -194,3 +245,12 @@ class SqlAuthUnitOfWork(SqlUnitOfWork):
             RuntimeError: When used outside `async with`, where there is no session.
         """
         return PostgresRoleRepository(self.session)
+
+    @property
+    def failed_logins(self) -> FailedLoginRepository:
+        """The counts of wrong attempts in the running operation.
+
+        Raises:
+            RuntimeError: When used outside `async with`, where there is no session.
+        """
+        return PostgresFailedLoginRepository(self.session)

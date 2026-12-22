@@ -1,6 +1,11 @@
 """Errors of the `auth` feature."""
 
-from onsite_floor.core.exceptions import AuthenticationException, ConflictException, ObjectNotFoundException
+from onsite_floor.core.exceptions import (
+    AuthenticationException,
+    ConflictException,
+    ObjectNotFoundException,
+    TooManyRequestsException,
+)
 
 
 class LoginTakenException(ConflictException):
@@ -26,3 +31,13 @@ class RoleNotFoundException(ObjectNotFoundException):
 
     default_message = "Role was not found"
     default_code = "ROLE_NOT_FOUND"
+
+
+class TooManyFailedLoginsException(TooManyRequestsException):
+    """There were too many wrong attempts with this login, and the pause is not over yet.
+
+    It is raised for logins that do not exist too, so it does not tell which ones do.
+    """
+
+    default_message = "Too many failed attempts, try again later"
+    default_code = "TOO_MANY_FAILED_LOGINS"

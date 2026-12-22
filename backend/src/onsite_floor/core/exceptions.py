@@ -8,6 +8,7 @@ A feature-specific subclass overrides whichever defaults it needs, and the raise
 always pass an explicit message and code instead.
 """
 
+from datetime import timedelta
 from typing import ClassVar
 
 
@@ -62,6 +63,23 @@ class AuthorizationException(DomainException):
 
     default_message = "Permission denied"
     default_code = "PERMISSION_DENIED"
+
+
+class TooManyRequestsException(DomainException):
+    """The caller does this too often and must wait before the next try.
+
+    Attributes:
+        retry_after: How long to wait, if it is known.
+    """
+
+    default_message = "Too many requests, try again later"
+    default_code = "TOO_MANY_REQUESTS"
+
+    def __init__(
+        self, message: str | None = None, code: str | None = None, *, retry_after: timedelta | None = None
+    ) -> None:
+        super().__init__(message, code)
+        self.retry_after = retry_after
 
 
 class ServiceUnavailableException(DomainException):

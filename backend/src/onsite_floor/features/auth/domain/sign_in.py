@@ -6,6 +6,7 @@ from datetime import datetime
 
 from onsite_floor.core.utils import utc_now
 from onsite_floor.features.auth.domain.login import LoginInteractor
+from onsite_floor.features.auth.domain.login_throttle import LoginThrottle
 from onsite_floor.features.auth.domain.passwords import PasswordHasher
 from onsite_floor.features.auth.domain.session import Session, SessionPolicy
 from onsite_floor.features.auth.domain.tokens import hash_token, new_token
@@ -37,6 +38,7 @@ class SignInInteractor:
         uow: AuthUnitOfWork,
         hasher: PasswordHasher,
         policy: SessionPolicy,
+        throttle: LoginThrottle,
         now: Callable[[], datetime] = utc_now,
     ) -> None:
         """Remember what the operation works with.
@@ -45,10 +47,11 @@ class SignInInteractor:
             uow: The unit of work to read the user and to save the session with.
             hasher: Checks the password.
             policy: The rules of how long a session lives.
+            throttle: The rules of the pauses after wrong attempts.
             now: Gives the current time; tests pass a clock of their own.
         """
         self._uow = uow
-        self._login = LoginInteractor(uow, hasher)
+        self._login = LoginInteractor(uow, hasher, throttle, now)
         self._policy = policy
         self._now = now
 
@@ -57,6 +60,7 @@ class SignInInteractor:
 
         Raises:
             InvalidCredentialsException: When the login or the password is wrong (see `LoginInteractor`).
+            TooManyFailedLoginsException: When there were too many wrong attempts, and the pause is not over.
         """
         # The check of the password is a transaction of its own that ends before the session is saved: the slow
         # hashing must not keep the database connection waiting.

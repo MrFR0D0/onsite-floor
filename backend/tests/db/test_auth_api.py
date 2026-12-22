@@ -68,6 +68,28 @@ def test_signing_in_and_out_works_on_a_real_database(migrated_database_settings:
         assert client.get("/api/auth/me").status_code == 401, "the old cookie must not work any more"
 
 
+@pytest.mark.usefixtures("restore_logging")
+def test_wrong_passwords_are_counted_on_a_real_database(migrated_database_settings: Settings) -> None:
+    """The count survives from request to request, stops the sixth attempt, and is removed by a sign-in."""
+    hasher = PasswordHasher(time_cost=1, memory_cost=8, parallelism=1)
+    _prepare_database_with_one_user(migrated_database_settings, hasher)
+    url = migrated_database_settings.database_url.get_secret_value()
+    app = create_app(migrated_database_settings)
+    app.dependency_overrides[get_password_hasher] = lambda: hasher
+
+    with TestClient(app, base_url="https://testserver") as client:
+
+        def try_password(login: str, password: str) -> int:
+            return client.post("/api/auth/login", json={"login": login, "password": password}).status_code
+
+        assert try_password("anna", "typo") == 401
+        assert fetch_first_column_sync(url, "SELECT failed_count FROM failed_logins") == ["1"], "it must be counted"
+        assert try_password("anna", _PASSWORD) == 200
+        assert fetch_first_column_sync(url, "SELECT failed_count FROM failed_logins") == [], "it must be forgotten"
+
+        assert [try_password("nobody", "guess") for _ in range(6)] == [401] * 5 + [429]
+
+
 def fetch_first_column_sync(url: str, query: str) -> list[str]:
     """Run a query from a test that is not asynchronous."""
     return asyncio.run(fetch_first_column(url, query))
