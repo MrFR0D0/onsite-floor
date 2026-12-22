@@ -8,6 +8,7 @@ import asyncio
 
 import pytest
 from fastapi.testclient import TestClient
+from httpx2 import Response
 
 from onsite_floor.app import create_app
 from onsite_floor.core.database import Database
@@ -88,6 +89,35 @@ def test_wrong_passwords_are_counted_on_a_real_database(migrated_database_settin
         assert fetch_first_column_sync(url, "SELECT failed_count FROM failed_logins") == [], "it must be forgotten"
 
         assert [try_password("nobody", "guess") for _ in range(6)] == [401] * 5 + [429]
+
+
+@pytest.mark.usefixtures("restore_logging")
+def test_a_password_is_changed_on_a_real_database(migrated_database_settings: Settings) -> None:
+    """The new password works, the old one does not, and only the session that made the change is left."""
+    hasher = PasswordHasher(time_cost=1, memory_cost=8, parallelism=1)
+    _prepare_database_with_one_user(migrated_database_settings, hasher)
+    url = migrated_database_settings.database_url.get_secret_value()
+    app = create_app(migrated_database_settings)
+    app.dependency_overrides[get_password_hasher] = lambda: hasher
+    new_password = "a brand new password"  # noqa: S105
+
+    with TestClient(app, base_url="https://testserver") as client:
+
+        def sign_in(password: str) -> Response:
+            return client.post("/api/auth/login", json={"login": "anna", "password": password})
+
+        sign_in(_PASSWORD)
+        csrf = {"X-CSRF-Token": sign_in(_PASSWORD).json()["data"]["csrf_token"]}
+        assert fetch_first_column_sync(url, "SELECT count(*) FROM sessions") == ["2"]
+
+        body = {"current_password": _PASSWORD, "new_password": new_password}
+        changed = client.post("/api/auth/change-password", json=body, headers=csrf)
+
+        assert changed.status_code == 204, changed.text
+        assert fetch_first_column_sync(url, "SELECT count(*) FROM sessions") == ["1"], "the other session must end"
+        assert client.get("/api/auth/me").status_code == 200, "this session must go on"
+        assert sign_in(_PASSWORD).status_code == 401, "the old password must not work any more"
+        assert sign_in(new_password).status_code == 200, "the new password must work"
 
 
 def fetch_first_column_sync(url: str, query: str) -> list[str]:

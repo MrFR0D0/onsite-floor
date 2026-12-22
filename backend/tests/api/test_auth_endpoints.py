@@ -87,7 +87,8 @@ def test_signing_in_returns_the_user_and_sets_a_safe_cookie(world: World) -> Non
 
     assert response.status_code == 200, response.text
     assert response.json()["data"]["login"] == "anna", "the user must be returned, with the login as it is stored"
-    assert "password" not in response.text.lower(), "nothing about the password may be in the answer"
+    fields = {"id", "login", "csrf_token", "must_change_password"}
+    assert set(response.json()["data"]) == fields, "nothing else may be in the answer, above all the password hash"
     cookie = response.headers["set-cookie"].lower()
     for flag in ("__host-session=", "httponly", "secure", "samesite=lax", "path=/", f"max-age={12 * 3600}"):
         assert flag in cookie, f"the cookie must have {flag!r}: {cookie}"

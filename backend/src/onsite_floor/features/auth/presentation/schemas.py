@@ -23,6 +23,15 @@ class LoginRequest(BaseModel):
     password: str = Field(min_length=1, max_length=MAX_PASSWORD_LENGTH)
 
 
+class ChangePasswordRequest(BaseModel):
+    """What a signed-in user types to change his password. How long it must be is decided by the rules, not here."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    current_password: str = Field(min_length=1, max_length=MAX_PASSWORD_LENGTH)
+    new_password: str = Field(min_length=1, max_length=MAX_PASSWORD_LENGTH)
+
+
 class UserResponse(BaseModel):
     """A user as the API shows him. It never carries anything about his password."""
 
@@ -36,11 +45,16 @@ class UserResponse(BaseModel):
 
 
 class SignedInUserResponse(UserResponse):
-    """The user who is signed in, with the CSRF token that his page must send back with every change it makes."""
+    """The user who is signed in, with what his page needs to go on.
+
+    `csrf_token` must be sent back with every change. When `must_change_password` is true, the page must show the form
+    for a new password: every other endpoint refuses until it is changed.
+    """
 
     csrf_token: str
+    must_change_password: bool
 
     @classmethod
     def from_user_and_csrf_token(cls, user: User, csrf_token: str) -> Self:
         """Take the fields that may be shown, and the token."""
-        return cls(id=user.id, login=user.login, csrf_token=csrf_token)
+        return cls(id=user.id, login=user.login, csrf_token=csrf_token, must_change_password=user.must_change_password)

@@ -15,6 +15,7 @@ from onsite_floor.core.settings import Settings
 from onsite_floor.core.utils import utc_now
 from onsite_floor.features.auth.data.postgres import SqlAuthUnitOfWork
 from onsite_floor.features.auth.domain.authenticate import AuthenticateInteractor
+from onsite_floor.features.auth.domain.exceptions import PasswordChangeRequiredException
 from onsite_floor.features.auth.domain.login_throttle import LoginThrottle
 from onsite_floor.features.auth.domain.passwords import PasswordHasher
 from onsite_floor.features.auth.domain.permissions import check_permission_code, is_allowed
@@ -110,7 +111,7 @@ class CurrentUser:
     permissions: frozenset[str]
 
 
-async def get_current_user(
+async def get_session_user(
     request: Request,
     settings: SettingsDep,
     uow: AuthUnitOfWorkDep,
@@ -119,7 +120,8 @@ async def get_current_user(
 ) -> CurrentUser:
     """Find out who is making the request, and make sure that a request that changes something is really his.
 
-    Every endpoint that asks for `CurrentUserDep` gets both checks, so a feature cannot forget the second one.
+    It lets in a user who must change his password too, so it is only for the few endpoints he needs for that. All
+    others use `CurrentUserDep`.
 
     Raises:
         AuthenticationException: When there is no cookie, or its session is unknown, over, or of a switched off user.
@@ -136,6 +138,23 @@ async def get_current_user(
         csrf_token=csrf_token_for(token),
         permissions=authenticated.permissions,
     )
+
+
+SessionUserDep = Annotated[CurrentUser, Depends(get_session_user)]
+"""The signed-in user, even one who still has to change his password. Use `CurrentUserDep` unless you need just this."""
+
+
+def get_current_user(current: SessionUserDep) -> CurrentUser:
+    """Let in a signed-in user who may work.
+
+    Every endpoint that asks for `CurrentUserDep` gets all the checks at once, so a feature cannot forget one.
+
+    Raises:
+        PasswordChangeRequiredException: When he has to change his password first.
+    """
+    if current.user.must_change_password:
+        raise PasswordChangeRequiredException
+    return current
 
 
 CurrentUserDep = Annotated[CurrentUser, Depends(get_current_user)]
