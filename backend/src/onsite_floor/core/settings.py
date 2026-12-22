@@ -34,6 +34,11 @@ class Settings(BaseSettings):
     session_idle_timeout_minutes: int = Field(default=120, gt=0)
     session_max_age_minutes: int = Field(default=720, gt=0)
 
+    # The cookie that holds the session token is sent by the browser only over HTTPS when this is true (and it is
+    # then named `__Host-session`). Turn it off only for a network without TLS that nobody untrusted can reach: over
+    # plain HTTP the password and the token travel in the clear. The right fix is TLS in front of the service.
+    cookie_secure: bool = True
+
     @field_validator("database_url")
     @classmethod
     def _check_database_url(cls, value: SecretStr) -> SecretStr:

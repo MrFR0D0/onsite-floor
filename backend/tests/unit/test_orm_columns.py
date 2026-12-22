@@ -9,7 +9,8 @@ from sqlalchemy.ext.asyncio import create_async_engine
 from sqlalchemy.orm import DeclarativeBase, Mapped
 from sqlalchemy.schema import CreateTable
 
-from onsite_floor.core.orm import NAMING_CONVENTION, Base, StandardTable, TimestampMixin, UuidPrimaryKeyMixin, utc_now
+from onsite_floor.core.orm import NAMING_CONVENTION, Base, StandardTable, TimestampMixin, UuidPrimaryKeyMixin
+from onsite_floor.core.utils import utc_now
 
 
 class _ProbeBase(DeclarativeBase):

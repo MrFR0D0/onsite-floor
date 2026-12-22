@@ -1,0 +1,124 @@
+"""What the `auth` endpoints need, made for each request (or once, where it never changes)."""
+
+import secrets
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from functools import lru_cache
+from typing import Annotated
+
+from fastapi import Depends, Request
+
+from onsite_floor.core.database import Database
+from onsite_floor.core.exceptions import AuthenticationException
+from onsite_floor.core.settings import Settings
+from onsite_floor.core.utils import utc_now
+from onsite_floor.features.auth.data.postgres import SqlAuthUnitOfWork
+from onsite_floor.features.auth.domain.authenticate import AuthenticateInteractor
+from onsite_floor.features.auth.domain.passwords import PasswordHasher
+from onsite_floor.features.auth.domain.session import Session, SessionPolicy
+from onsite_floor.features.auth.domain.tokens import csrf_token_for
+from onsite_floor.features.auth.domain.unit_of_work import AuthUnitOfWork
+from onsite_floor.features.auth.domain.user import User
+from onsite_floor.features.auth.presentation.cookies import read_session_token
+from onsite_floor.features.auth.presentation.exceptions import CsrfTokenInvalidException
+
+
+def get_app_settings(request: Request) -> Settings:
+    """The settings the application was started with."""
+    settings: Settings = request.app.state.settings
+    return settings
+
+
+def get_auth_unit_of_work(request: Request) -> SqlAuthUnitOfWork:
+    """Give a request its own unit of work on the database of the application."""
+    database: Database = request.app.state.database
+    return SqlAuthUnitOfWork(database.session_factory)
+
+
+@lru_cache
+def get_password_hasher() -> PasswordHasher:
+    """The one hasher of the application. It is kept: it makes its "dummy" hash only once, on the first use."""
+    return PasswordHasher()
+
+
+def get_session_policy(settings: Annotated[Settings, Depends(get_app_settings)]) -> SessionPolicy:
+    """The rules of the lifetime of a session, from the settings."""
+    return SessionPolicy(
+        idle_timeout=timedelta(minutes=settings.session_idle_timeout_minutes),
+        max_age=timedelta(minutes=settings.session_max_age_minutes),
+    )
+
+
+def get_clock() -> Callable[[], datetime]:
+    """The clock of the application. Tests replace it to make time pass without waiting."""
+    return utc_now
+
+
+SettingsDep = Annotated[Settings, Depends(get_app_settings)]
+AuthUnitOfWorkDep = Annotated[AuthUnitOfWork, Depends(get_auth_unit_of_work)]
+PasswordHasherDep = Annotated[PasswordHasher, Depends(get_password_hasher)]
+SessionPolicyDep = Annotated[SessionPolicy, Depends(get_session_policy)]
+ClockDep = Annotated[Callable[[], datetime], Depends(get_clock)]
+
+
+CSRF_HEADER = "X-CSRF-Token"
+_SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
+
+
+def verify_csrf_token(request: Request, token: str) -> None:
+    """Check that a request that changes something carries the CSRF token of the session.
+
+    Requests that only read (`GET`, `HEAD`, `OPTIONS`) are not checked: they change nothing.
+
+    Raises:
+        CsrfTokenInvalidException: When the header `X-CSRF-Token` is missing or is not the token of this session.
+    """
+    if request.method in _SAFE_METHODS:
+        return
+    supplied = request.headers.get(CSRF_HEADER, "")
+    # `compare_digest` takes the same time wherever the two strings differ, so the answer does not help to guess.
+    if not secrets.compare_digest(supplied.encode(), csrf_token_for(token).encode()):
+        raise CsrfTokenInvalidException
+
+
+@dataclass(frozen=True, slots=True)
+class CurrentUser:
+    """Who is making the request, as an endpoint sees it.
+
+    Attributes:
+        user: The signed-in user.
+        session: His session.
+        csrf_token: The CSRF token of the session, to hand to his page.
+    """
+
+    user: User
+    session: Session
+    csrf_token: str
+
+
+async def get_current_user(
+    request: Request,
+    settings: SettingsDep,
+    uow: AuthUnitOfWorkDep,
+    policy: SessionPolicyDep,
+    now: ClockDep,
+) -> CurrentUser:
+    """Find out who is making the request, and make sure that a request that changes something is really his.
+
+    Every endpoint that asks for `CurrentUserDep` gets both checks, so a feature cannot forget the second one.
+
+    Raises:
+        AuthenticationException: When there is no cookie, or its session is unknown, over, or of a switched off user.
+        CsrfTokenInvalidException: When the request changes something and has no right CSRF token.
+    """
+    token = read_session_token(request, settings)
+    if token is None:
+        raise AuthenticationException
+    authenticated = await AuthenticateInteractor(uow, policy, now).execute(token)
+    verify_csrf_token(request, token)
+    return CurrentUser(user=authenticated.user, session=authenticated.session, csrf_token=csrf_token_for(token))
+
+
+CurrentUserDep = Annotated[CurrentUser, Depends(get_current_user)]
+"""The parameter of an endpoint that only a signed-in user may call: it receives who is calling."""

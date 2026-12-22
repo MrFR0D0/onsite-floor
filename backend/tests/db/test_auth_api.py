@@ -1,0 +1,73 @@
+"""One walk through the `auth` endpoints on a real PostgreSQL, with nothing replaced except the speed of hashing.
+
+The tests in `tests/api` replace the storage with a memory one, so they cannot show that the real unit of work is
+wired to the application's database, and that the tables and the code agree. This test shows it.
+"""
+
+import asyncio
+
+import pytest
+from fastapi.testclient import TestClient
+
+from onsite_floor.app import create_app
+from onsite_floor.core.database import Database
+from onsite_floor.core.settings import Settings
+from onsite_floor.features.auth.data.postgres import SqlAuthUnitOfWork
+from onsite_floor.features.auth.domain.passwords import PasswordHasher
+from onsite_floor.features.auth.domain.user import User
+from onsite_floor.features.auth.presentation.dependencies import get_password_hasher
+from tests.db.helpers import fetch_first_column, truncate_all_tables
+
+pytestmark = pytest.mark.db
+
+_PASSWORD = "correct horse"  # noqa: S105
+
+
+def _prepare_database_with_one_user(settings: Settings, hasher: PasswordHasher) -> None:
+    """Empty the tables and save the user anna."""
+
+    async def prepare() -> None:
+        database = Database(settings)
+        try:
+            await truncate_all_tables(database)
+            async with SqlAuthUnitOfWork(database.session_factory) as uow:
+                await uow.users.add(User.create("anna", hasher.hash(_PASSWORD)))
+                await uow.commit()
+        finally:
+            await database.dispose()
+
+    asyncio.run(prepare())
+
+
+@pytest.mark.usefixtures("restore_logging")
+def test_signing_in_and_out_works_on_a_real_database(migrated_database_settings: Settings) -> None:
+    """Sign in, be recognized, sign out, and see the session appear in the table and disappear from it."""
+    hasher = PasswordHasher(time_cost=1, memory_cost=8, parallelism=1)
+    _prepare_database_with_one_user(migrated_database_settings, hasher)
+    url = migrated_database_settings.database_url.get_secret_value()
+    app = create_app(migrated_database_settings)
+    app.dependency_overrides[get_password_hasher] = lambda: hasher
+
+    # The `with` runs the start of the application, which opens the database pool, as a real server does.
+    with TestClient(app, base_url="https://testserver") as client:
+        login = client.post("/api/auth/login", json={"login": "anna", "password": _PASSWORD})
+        assert login.status_code == 200, login.text
+        assert fetch_first_column_sync(url, "SELECT count(*) FROM sessions") == ["1"], "the session must be saved"
+
+        csrf = {"X-CSRF-Token": login.json()["data"]["csrf_token"]}
+        me = client.get("/api/auth/me")
+        assert me.status_code == 200, me.text
+        assert me.json()["data"]["login"] == "anna", "the cookie must lead to the user"
+
+        wrong = client.post("/api/auth/login", json={"login": "anna", "password": "wrong"})
+        assert wrong.status_code == 401, "a wrong password must be refused"
+        assert fetch_first_column_sync(url, "SELECT count(*) FROM sessions") == ["1"], "a refusal must save nothing"
+
+        assert client.post("/api/auth/logout", headers=csrf).status_code == 204
+        assert fetch_first_column_sync(url, "SELECT count(*) FROM sessions") == ["0"], "signing out must delete it"
+        assert client.get("/api/auth/me").status_code == 401, "the old cookie must not work any more"
+
+
+def fetch_first_column_sync(url: str, query: str) -> list[str]:
+    """Run a query from a test that is not asynchronous."""
+    return asyncio.run(fetch_first_column(url, query))

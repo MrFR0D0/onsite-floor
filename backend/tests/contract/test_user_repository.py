@@ -5,6 +5,7 @@ PostgreSQL. The same checks passing on both prove that the fast fake and the rea
 skipped when the database is unreachable, like every test that needs it.
 """
 
+import uuid
 from collections.abc import AsyncIterator, Callable
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 
@@ -91,3 +92,20 @@ async def test_a_user_without_a_password_hash_can_be_saved(repository: UserRepos
     await repository.add(user)
 
     assert await repository.get_by_login("sso-user") == user, "a user without a hash must be saved and found"
+
+
+@pytest.mark.anyio
+async def test_a_saved_user_can_be_found_by_id(repository: UserRepository) -> None:
+    """The id is the other way to find a user: the one a session knows."""
+    user = User.create("anna", "hash")
+    await repository.add(user)
+
+    assert await repository.get_by_id(user.id) == user, "the user must be found by his id, as he was saved"
+
+
+@pytest.mark.anyio
+async def test_an_unknown_id_gives_nothing(repository: UserRepository) -> None:
+    """Not finding a user by id is a normal answer too."""
+    await repository.add(User.create("anna", "hash"))
+
+    assert await repository.get_by_id(uuid.uuid7()) is None, "an id nobody has must give None"

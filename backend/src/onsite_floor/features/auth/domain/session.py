@@ -35,10 +35,13 @@ class SessionPolicy:
     Attributes:
         idle_timeout: How long a user may do nothing. Every request moves this limit forward.
         max_age: How long a session may live in all, however busy the user is. A stolen token cannot be used forever.
+        touch_interval: How often the moment "the user was seen" is written down. A write on every request would
+            load the database for nothing: the idle timeout is hours, so a minute of inexactness does not matter.
     """
 
     idle_timeout: timedelta
     max_age: timedelta
+    touch_interval: timedelta = timedelta(minutes=1)
 
     def start(self, user_id: uuid.UUID, token_hash: str, now: datetime) -> Session:
         """Start a session for a user who has just signed in."""
@@ -56,3 +59,7 @@ class SessionPolicy:
         The limit itself already counts as the end: a session that expires at 12:00 is not valid at 12:00.
         """
         return now < session.expires_at and now < session.last_seen_at + self.idle_timeout
+
+    def needs_touch(self, session: Session, now: datetime) -> bool:
+        """Tell whether the moment the user was seen is old enough to be written down again."""
+        return now - session.last_seen_at >= self.touch_interval

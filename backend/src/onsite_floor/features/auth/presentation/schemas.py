@@ -1,0 +1,45 @@
+"""Shapes of the requests and answers of the `auth` endpoints."""
+
+import uuid
+from typing import Self
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from onsite_floor.features.auth.domain.user import User
+
+# A password is hashed at a cost of tens of milliseconds and of memory, so the length that a request may carry is
+# limited: a megabyte of "password" must be refused before any work is done. The limit is far above any real password.
+MAX_PASSWORD_LENGTH = 1024
+MAX_LOGIN_LENGTH = 64
+
+
+class LoginRequest(BaseModel):
+    """What a person types to sign in."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    login: str = Field(min_length=1, max_length=MAX_LOGIN_LENGTH)
+    password: str = Field(min_length=1, max_length=MAX_PASSWORD_LENGTH)
+
+
+class UserResponse(BaseModel):
+    """A user as the API shows him. It never carries anything about his password."""
+
+    id: uuid.UUID
+    login: str
+
+    @classmethod
+    def from_user(cls, user: User) -> Self:
+        """Take the fields that may be shown."""
+        return cls(id=user.id, login=user.login)
+
+
+class SignedInUserResponse(UserResponse):
+    """The user who is signed in, with the CSRF token that his page must send back with every change it makes."""
+
+    csrf_token: str
+
+    @classmethod
+    def from_user_and_csrf_token(cls, user: User, csrf_token: str) -> Self:
+        """Take the fields that may be shown, and the token."""
+        return cls(id=user.id, login=user.login, csrf_token=csrf_token)

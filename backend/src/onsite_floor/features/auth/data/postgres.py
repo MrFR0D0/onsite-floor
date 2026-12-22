@@ -68,6 +68,11 @@ class PostgresUserRepository:
         row = (await self._session.execute(select(UserRow).where(UserRow.login == login))).scalar_one_or_none()
         return None if row is None else _to_user(row)
 
+    async def get_by_id(self, user_id: uuid.UUID) -> User | None:
+        """Find a user by id."""
+        row = await self._session.get(UserRow, user_id)
+        return None if row is None else _to_user(row)
+
 
 def _to_session(row: SessionRow) -> Session:
     """Make the session of the rules from a row of the table."""

@@ -14,10 +14,12 @@ takes only the mixins it needs.
 """
 
 import uuid
-from datetime import UTC, datetime
+from datetime import datetime
 
 from sqlalchemy import DateTime, MetaData, func, text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+from onsite_floor.core.utils import utc_now
 
 # PostgreSQL invents a name for every constraint and index that has none, and the names it invents depend on
 # the order of the columns and on the version. A migration that has to drop or change such a constraint would
@@ -36,11 +38,6 @@ class Base(DeclarativeBase):
     """Base class of every database model."""
 
     metadata = MetaData(naming_convention=NAMING_CONVENTION)
-
-
-def utc_now() -> datetime:
-    """The current moment, as a time with a time zone (UTC). Times without a zone are not used in the application."""
-    return datetime.now(UTC)
 
 
 class UuidPrimaryKeyMixin:

@@ -48,6 +48,12 @@ def create_app(settings: Settings | None = None, features: Sequence[Feature] = C
         database = Database(settings)
         app.state.database = database
         logger.info("onsite-floor started (log level: %s, format: %s)", settings.log_level, settings.log_format)
+        if not settings.cookie_secure:
+            logger.warning(
+                "COOKIE_SECURE is off: the session cookie is sent over plain HTTP, so the password and the token can "
+                "be read by anyone on the network. Use it only in an isolated trusted network; put TLS in front of "
+                "the service otherwise"
+            )
         yield
         await database.dispose()
         logger.info("onsite-floor stopped")

@@ -68,3 +68,16 @@ def test_seeing_a_session_makes_a_new_object_and_keeps_the_old_one() -> None:
     assert session.last_seen_at == _START, "the original must stay as it was"
     assert seen.last_seen_at == later, "the copy must carry the new moment"
     assert dataclasses.replace(seen, last_seen_at=_START) == session, "nothing but the moment must change"
+
+
+@pytest.mark.parametrize(
+    ("seconds_later", "needs"),
+    [(0, False), (59, False), (60, True), (600, True)],
+)
+def test_the_moment_the_user_was_seen_is_written_down_once_in_a_minute(seconds_later: int, needs: bool) -> None:
+    """Requests that come one after another do not each write to the database."""
+    session = _POLICY.start(_USER_ID, _TOKEN_HASH, _START)
+
+    now = _START + timedelta(seconds=seconds_later)
+
+    assert _POLICY.needs_touch(session, now) is needs, f"after {seconds_later} seconds needs_touch must be {needs}"

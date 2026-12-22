@@ -29,6 +29,10 @@ class MemoryUserRepository:
         """Find a user by login."""
         return next((user for user in self._users.values() if user.login == login), None)
 
+    async def get_by_id(self, user_id: uuid.UUID) -> User | None:
+        """Find a user by id."""
+        return self._users.get(user_id)
+
 
 class MemorySessionRepository:
     """Sessions in a dictionary. It behaves like the PostgreSQL repository (the contract tests check that).

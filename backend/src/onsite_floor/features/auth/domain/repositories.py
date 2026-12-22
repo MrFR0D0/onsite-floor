@@ -28,6 +28,10 @@ class UserRepository(Protocol):
         """Find a user by login, which must already be normalized (see `normalize_login`). `None` if there is none."""
         ...
 
+    async def get_by_id(self, user_id: uuid.UUID) -> User | None:
+        """Find a user by id. `None` if there is none."""
+        ...
+
 
 class SessionRepository(Protocol):
     """The storage of sessions. Like every repository, it never commits."""

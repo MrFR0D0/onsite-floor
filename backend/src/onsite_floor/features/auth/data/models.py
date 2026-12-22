@@ -6,7 +6,8 @@ from datetime import datetime
 from sqlalchemy import CheckConstraint, DateTime, ForeignKey, String, Text, func, true
 from sqlalchemy.orm import Mapped, mapped_column
 
-from onsite_floor.core.orm import StandardTable, utc_now
+from onsite_floor.core.orm import StandardTable
+from onsite_floor.core.utils import utc_now
 
 
 class UserRow(StandardTable):
