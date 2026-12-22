@@ -4,13 +4,14 @@ import uuid
 from datetime import datetime
 
 from sqlalchemy import delete, select, update
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from onsite_floor.core.unit_of_work import SqlUnitOfWork
-from onsite_floor.features.auth.data.models import SessionRow, UserRow
-from onsite_floor.features.auth.domain.exceptions import LoginTakenException
-from onsite_floor.features.auth.domain.repositories import SessionRepository, UserRepository
+from onsite_floor.features.auth.data.models import RolePermissionRow, RoleRow, SessionRow, UserRoleRow, UserRow
+from onsite_floor.features.auth.domain.exceptions import LoginTakenException, RoleNotFoundException
+from onsite_floor.features.auth.domain.repositories import RoleRepository, SessionRepository, UserRepository
 from onsite_floor.features.auth.domain.session import Session
 from onsite_floor.features.auth.domain.user import User
 
@@ -128,6 +129,42 @@ class PostgresSessionRepository:
         await self._session.execute(delete(SessionRow).where(SessionRow.id == session_id))
 
 
+class PostgresRoleRepository:
+    """Roles in the `roles`, `role_permissions` and `user_roles` tables. It never commits."""
+
+    def __init__(self, session: AsyncSession) -> None:
+        """Remember the session of the running unit of work."""
+        self._session = session
+
+    async def get_role_names(self, user_id: uuid.UUID) -> frozenset[str]:
+        """The names of the roles the user has."""
+        statement = (
+            select(RoleRow.name)
+            .join(UserRoleRow, UserRoleRow.role_id == RoleRow.id)
+            .where(UserRoleRow.user_id == user_id)
+        )
+        return frozenset((await self._session.execute(statement)).scalars())
+
+    async def get_permissions(self, user_id: uuid.UUID) -> frozenset[str]:
+        """Everything the roles of the user allow, put together."""
+        statement = (
+            select(RolePermissionRow.permission)
+            .join(UserRoleRow, UserRoleRow.role_id == RolePermissionRow.role_id)
+            .where(UserRoleRow.user_id == user_id)
+        )
+        return frozenset((await self._session.execute(statement)).scalars())
+
+    async def assign(self, user_id: uuid.UUID, role_name: str) -> None:
+        """Give the user a role; if he has it already, the database is left as it is."""
+        role_id = (
+            await self._session.execute(select(RoleRow.id).where(RoleRow.name == role_name))
+        ).scalar_one_or_none()
+        if role_id is None:
+            raise RoleNotFoundException
+        statement = insert(UserRoleRow).values(user_id=user_id, role_id=role_id).on_conflict_do_nothing()
+        await self._session.execute(statement)
+
+
 class SqlAuthUnitOfWork(SqlUnitOfWork):
     """The unit of work of the `auth` feature in PostgreSQL: one session, and repositories that work through it."""
 
@@ -148,3 +185,12 @@ class SqlAuthUnitOfWork(SqlUnitOfWork):
             RuntimeError: When used outside `async with`, where there is no session.
         """
         return PostgresSessionRepository(self.session)
+
+    @property
+    def roles(self) -> RoleRepository:
+        """The roles of users in the running operation.
+
+        Raises:
+            RuntimeError: When used outside `async with`, where there is no session.
+        """
+        return PostgresRoleRepository(self.session)

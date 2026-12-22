@@ -1,13 +1,14 @@
 """Storages of the `auth` feature that keep their data in memory. They are for fast tests of the rules."""
 
 import uuid
+from collections.abc import Iterable
 from dataclasses import dataclass, replace
 from datetime import datetime
 from types import TracebackType
 from typing import Self
 
-from onsite_floor.features.auth.domain.exceptions import LoginTakenException
-from onsite_floor.features.auth.domain.repositories import SessionRepository, UserRepository
+from onsite_floor.features.auth.domain.exceptions import LoginTakenException, RoleNotFoundException
+from onsite_floor.features.auth.domain.repositories import RoleRepository, SessionRepository, UserRepository
 from onsite_floor.features.auth.domain.session import Session
 from onsite_floor.features.auth.domain.user import User
 
@@ -63,16 +64,50 @@ class MemorySessionRepository:
         self._sessions.pop(session_id, None)
 
 
+class MemoryRoleRepository:
+    """Roles in a dictionary and the roles of users in a set. It behaves like the PostgreSQL repository.
+
+    Unlike the table, it does not check that the user exists.
+    """
+
+    def __init__(self, roles: dict[str, frozenset[str]], user_roles: set[tuple[uuid.UUID, str]]) -> None:
+        """Use the given data as it is, not copied: the roles with their permissions, and who has which role."""
+        self._roles = roles
+        self._user_roles = user_roles
+
+    async def get_role_names(self, user_id: uuid.UUID) -> frozenset[str]:
+        """The names of the roles the user has."""
+        return frozenset(name for owner, name in self._user_roles if owner == user_id)
+
+    async def get_permissions(self, user_id: uuid.UUID) -> frozenset[str]:
+        """Everything the roles of the user allow, put together."""
+        names = await self.get_role_names(user_id)
+        return frozenset(permission for name in names for permission in self._roles[name])
+
+    async def assign(self, user_id: uuid.UUID, role_name: str) -> None:
+        """Give the user a role; a role he has already is not added twice."""
+        if role_name not in self._roles:
+            raise RoleNotFoundException
+        self._user_roles.add((user_id, role_name))
+
+
 @dataclass
 class _Data:
-    """Everything the memory "database" of the `auth` feature holds: users and sessions."""
+    """Everything the memory "database" of the `auth` feature holds: users, sessions, roles and who has them."""
 
     users: dict[uuid.UUID, User]
     sessions: dict[uuid.UUID, Session]
+    roles: dict[str, frozenset[str]]
+    user_roles: set[tuple[uuid.UUID, str]]
 
     def copy(self) -> _Data:
-        """A copy with dictionaries of their own; the objects in them are frozen, so they can be shared."""
-        return _Data(users=dict(self.users), sessions=dict(self.sessions))
+        """A copy with containers of their own; the objects in them are immutable, so they can be shared."""
+        return _Data(
+            users=dict(self.users),
+            sessions=dict(self.sessions),
+            roles=dict(self.roles),
+            user_roles=set(self.user_roles),
+        )
 
 
 class MemoryAuthStorage:
@@ -84,7 +119,11 @@ class MemoryAuthStorage:
 
     def __init__(self) -> None:
         """Start with nothing."""
-        self.committed = _Data(users={}, sessions={})
+        self.committed = _Data(users={}, sessions={}, roles={}, user_roles=set())
+
+    def add_role(self, name: str, permissions: Iterable[str] = ()) -> None:
+        """Create a role, the way a migration does it in PostgreSQL. Call it before the units of work start."""
+        self.committed.roles[name] = frozenset(permissions)
 
     def unit_of_work(self) -> MemoryAuthUnitOfWork:
         """Start a new unit of work on this storage, the way `SqlAuthUnitOfWork` is made from a session factory."""
@@ -122,6 +161,16 @@ class MemoryAuthUnitOfWork:
         """
         return MemorySessionRepository(self._running().sessions)
 
+    @property
+    def roles(self) -> RoleRepository:
+        """The roles of users in the running operation.
+
+        Raises:
+            RuntimeError: When used outside `async with`.
+        """
+        working = self._running()
+        return MemoryRoleRepository(working.roles, working.user_roles)
+
     async def __aenter__(self) -> Self:
         """Start the operation with a copy of the committed data.
 
@@ -155,6 +204,10 @@ class MemoryAuthUnitOfWork:
         working.users.update(committed.users)
         working.sessions.clear()
         working.sessions.update(committed.sessions)
+        working.roles.clear()
+        working.roles.update(committed.roles)
+        working.user_roles.clear()
+        working.user_roles.update(committed.user_roles)
 
     def _running(self) -> _Data:
         """The data of the running block."""

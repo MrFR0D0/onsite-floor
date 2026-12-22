@@ -3,7 +3,7 @@
 from typing import Protocol
 
 from onsite_floor.core.unit_of_work import UnitOfWork
-from onsite_floor.features.auth.domain.repositories import SessionRepository, UserRepository
+from onsite_floor.features.auth.domain.repositories import RoleRepository, SessionRepository, UserRepository
 
 
 class AuthUnitOfWork(UnitOfWork, Protocol):
@@ -13,7 +13,7 @@ class AuthUnitOfWork(UnitOfWork, Protocol):
             await uow.users.add(user)
             await uow.commit()
 
-    `users` and `sessions` are available only inside `async with`.
+    `users`, `sessions` and `roles` are available only inside `async with`.
     """
 
     @property
@@ -24,4 +24,9 @@ class AuthUnitOfWork(UnitOfWork, Protocol):
     @property
     def sessions(self) -> SessionRepository:
         """The sessions that take part in the running operation."""
+        ...
+
+    @property
+    def roles(self) -> RoleRepository:
+        """The roles of users in the running operation."""
         ...

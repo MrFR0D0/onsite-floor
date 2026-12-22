@@ -1,6 +1,6 @@
 """Errors of the `auth` feature."""
 
-from onsite_floor.core.exceptions import AuthenticationException, ConflictException
+from onsite_floor.core.exceptions import AuthenticationException, ConflictException, ObjectNotFoundException
 
 
 class LoginTakenException(ConflictException):
@@ -19,3 +19,10 @@ class InvalidCredentialsException(AuthenticationException):
 
     default_message = "Invalid login or password"
     default_code = "INVALID_CREDENTIALS"
+
+
+class RoleNotFoundException(ObjectNotFoundException):
+    """There is no role with this name."""
+
+    default_message = "Role was not found"
+    default_code = "ROLE_NOT_FOUND"

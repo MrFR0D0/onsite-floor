@@ -55,3 +55,28 @@ class SessionRepository(Protocol):
     async def delete(self, session_id: uuid.UUID) -> None:
         """End the session (signing out). A session that does not exist is ignored: it is already ended."""
         ...
+
+
+class RoleRepository(Protocol):
+    """The roles of users and what the roles allow. Like every repository, it never commits.
+
+    A role is a named set of permissions; a permission is a code such as `equipment.write`, and `*` means all of
+    them. The roles themselves are created by migrations (each feature adds the ones it needs), so this repository
+    only reads them and gives them to users.
+    """
+
+    async def get_role_names(self, user_id: uuid.UUID) -> frozenset[str]:
+        """The names of the roles the user has. Empty if he has none."""
+        ...
+
+    async def get_permissions(self, user_id: uuid.UUID) -> frozenset[str]:
+        """Everything the roles of the user allow, put together. Empty if he has no roles."""
+        ...
+
+    async def assign(self, user_id: uuid.UUID, role_name: str) -> None:
+        """Give the user a role. If he has it already, nothing changes.
+
+        Raises:
+            RoleNotFoundException: When there is no role with this name.
+        """
+        ...
