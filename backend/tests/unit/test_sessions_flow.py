@@ -7,13 +7,13 @@ import pytest
 
 from onsite_floor.core.exceptions import AuthenticationException
 from onsite_floor.features.auth.data.memory import MemoryAuthStorage
-from onsite_floor.features.auth.domain.authenticate import AuthenticateInteractor
 from onsite_floor.features.auth.domain.exceptions import InvalidCredentialsException
+from onsite_floor.features.auth.domain.interactors.authenticate import AuthenticateInteractor
+from onsite_floor.features.auth.domain.interactors.sign_in import SignedIn, SignInInteractor
+from onsite_floor.features.auth.domain.interactors.sign_out import SignOutInteractor
 from onsite_floor.features.auth.domain.login_throttle import LoginThrottle
 from onsite_floor.features.auth.domain.passwords import PasswordHasher
 from onsite_floor.features.auth.domain.session import SessionPolicy
-from onsite_floor.features.auth.domain.sign_in import SignedIn, SignInInteractor
-from onsite_floor.features.auth.domain.sign_out import SignOutInteractor
 from onsite_floor.features.auth.domain.tokens import hash_token
 from onsite_floor.features.auth.domain.user import User
 

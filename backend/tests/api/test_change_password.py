@@ -11,8 +11,8 @@ from httpx2 import Response
 from onsite_floor.app import create_app
 from onsite_floor.core.settings import Settings
 from onsite_floor.features.auth.data.memory import MemoryAuthStorage
-from onsite_floor.features.auth.domain.change_password import MIN_PASSWORD_LENGTH
 from onsite_floor.features.auth.domain.exceptions import PasswordTooShortException
+from onsite_floor.features.auth.domain.interactors.change_password import MIN_PASSWORD_LENGTH
 from onsite_floor.features.auth.domain.passwords import PasswordHasher
 from onsite_floor.features.auth.domain.user import User
 from onsite_floor.features.auth.presentation.dependencies import (

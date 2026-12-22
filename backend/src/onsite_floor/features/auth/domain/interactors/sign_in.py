@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from onsite_floor.core.utils import utc_now
-from onsite_floor.features.auth.domain.login import LoginInteractor
+from onsite_floor.features.auth.domain.interactors.login import LoginInteractor
 from onsite_floor.features.auth.domain.login_throttle import LoginThrottle
 from onsite_floor.features.auth.domain.passwords import PasswordHasher
 from onsite_floor.features.auth.domain.session import Session, SessionPolicy

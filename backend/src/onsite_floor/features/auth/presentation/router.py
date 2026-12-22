@@ -5,9 +5,9 @@ from typing import Any
 from fastapi import APIRouter, Request, Response
 
 from onsite_floor.core.responses import ErrorResponse, ItemResponse
-from onsite_floor.features.auth.domain.change_password import ChangePasswordInteractor
-from onsite_floor.features.auth.domain.sign_in import SignInInteractor
-from onsite_floor.features.auth.domain.sign_out import SignOutInteractor
+from onsite_floor.features.auth.domain.interactors.change_password import ChangePasswordInteractor
+from onsite_floor.features.auth.domain.interactors.sign_in import SignInInteractor
+from onsite_floor.features.auth.domain.interactors.sign_out import SignOutInteractor
 from onsite_floor.features.auth.domain.tokens import csrf_token_for
 from onsite_floor.features.auth.presentation.cookies import clear_session_cookie, read_session_token, set_session_cookie
 from onsite_floor.features.auth.presentation.dependencies import (

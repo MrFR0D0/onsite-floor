@@ -7,7 +7,7 @@ import pytest
 
 from onsite_floor.features.auth.data.memory import MemoryAuthStorage
 from onsite_floor.features.auth.domain.exceptions import InvalidCredentialsException, TooManyFailedLoginsException
-from onsite_floor.features.auth.domain.login import LoginInteractor
+from onsite_floor.features.auth.domain.interactors.login import LoginInteractor
 from onsite_floor.features.auth.domain.login_throttle import FailedLogins, LoginThrottle
 from onsite_floor.features.auth.domain.passwords import PasswordHasher
 from onsite_floor.features.auth.domain.user import User

@@ -14,8 +14,8 @@ from onsite_floor.core.exceptions import AuthenticationException, AuthorizationE
 from onsite_floor.core.settings import Settings
 from onsite_floor.core.utils import utc_now
 from onsite_floor.features.auth.data.postgres import SqlAuthUnitOfWork
-from onsite_floor.features.auth.domain.authenticate import AuthenticateInteractor
 from onsite_floor.features.auth.domain.exceptions import PasswordChangeRequiredException
+from onsite_floor.features.auth.domain.interactors.authenticate import AuthenticateInteractor
 from onsite_floor.features.auth.domain.login_throttle import LoginThrottle
 from onsite_floor.features.auth.domain.passwords import PasswordHasher
 from onsite_floor.features.auth.domain.permissions import check_permission_code, is_allowed
