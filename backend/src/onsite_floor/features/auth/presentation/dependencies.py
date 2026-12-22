@@ -10,12 +10,13 @@ from typing import Annotated
 from fastapi import Depends, Request
 
 from onsite_floor.core.database import Database
-from onsite_floor.core.exceptions import AuthenticationException
+from onsite_floor.core.exceptions import AuthenticationException, AuthorizationException
 from onsite_floor.core.settings import Settings
 from onsite_floor.core.utils import utc_now
 from onsite_floor.features.auth.data.postgres import SqlAuthUnitOfWork
 from onsite_floor.features.auth.domain.authenticate import AuthenticateInteractor
 from onsite_floor.features.auth.domain.passwords import PasswordHasher
+from onsite_floor.features.auth.domain.permissions import check_permission_code, is_allowed
 from onsite_floor.features.auth.domain.session import Session, SessionPolicy
 from onsite_floor.features.auth.domain.tokens import csrf_token_for
 from onsite_floor.features.auth.domain.unit_of_work import AuthUnitOfWork
@@ -90,11 +91,13 @@ class CurrentUser:
         user: The signed-in user.
         session: His session.
         csrf_token: The CSRF token of the session, to hand to his page.
+        permissions: Everything his roles allow.
     """
 
     user: User
     session: Session
     csrf_token: str
+    permissions: frozenset[str]
 
 
 async def get_current_user(
@@ -117,8 +120,38 @@ async def get_current_user(
         raise AuthenticationException
     authenticated = await AuthenticateInteractor(uow, policy, now).execute(token)
     verify_csrf_token(request, token)
-    return CurrentUser(user=authenticated.user, session=authenticated.session, csrf_token=csrf_token_for(token))
+    return CurrentUser(
+        user=authenticated.user,
+        session=authenticated.session,
+        csrf_token=csrf_token_for(token),
+        permissions=authenticated.permissions,
+    )
 
 
 CurrentUserDep = Annotated[CurrentUser, Depends(get_current_user)]
 """The parameter of an endpoint that only a signed-in user may call: it receives who is calling."""
+
+
+def require_permission(code: str) -> Callable[[CurrentUser], CurrentUser]:
+    """Make a dependency that lets in only a signed-in user who has the permission.
+
+        @router.post("/machines")
+        async def add_machine(current: Annotated[CurrentUser, Depends(require_permission("equipment.write"))]): ...
+
+    It is built on `CurrentUserDep`, so a user who is not signed in gets 401, and the CSRF token is checked too.
+
+    Args:
+        code: The permission, for example `equipment.write`.
+
+    Raises:
+        ValueError: When the code is written wrongly. It happens when the application starts, not on a request.
+    """
+    check_permission_code(code)
+
+    def check(current: CurrentUserDep) -> CurrentUser:
+        if not is_allowed(current.permissions, code):
+            message = f"Permission required: {code}"
+            raise AuthorizationException(message)
+        return current
+
+    return check

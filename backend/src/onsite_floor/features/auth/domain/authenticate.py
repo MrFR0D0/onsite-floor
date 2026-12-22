@@ -19,10 +19,12 @@ class Authenticated:
     Attributes:
         user: The user the token belongs to.
         session: His session.
+        permissions: Everything his roles allow, as it is at this moment.
     """
 
     user: User
     session: Session
+    permissions: frozenset[str]
 
 
 class AuthenticateInteractor:
@@ -70,9 +72,11 @@ class AuthenticateInteractor:
             user = await self._uow.users.get_by_id(session.user_id)
             if user is None or not user.is_active:
                 raise AuthenticationException
+            # Read on every request, so a role that is given or taken away works at once, without a new sign-in.
+            permissions = await self._uow.roles.get_permissions(user.id)
 
             if self._policy.needs_touch(session, now):
                 await self._uow.sessions.touch(session.id, now)
                 await self._uow.commit()
                 session = session.seen_at(now)
-        return Authenticated(user=user, session=session)
+        return Authenticated(user=user, session=session, permissions=permissions)
