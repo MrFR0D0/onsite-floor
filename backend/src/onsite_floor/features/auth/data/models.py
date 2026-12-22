@@ -31,6 +31,8 @@ class UserRow(StandardTable):
     auth_source: Mapped[str] = mapped_column(String(32), default="local", server_default="local")
     # A user who is switched off cannot sign in, and the history that refers to the user stays.
     is_active: Mapped[bool] = mapped_column(default=True, server_default=true())
+    # Set when the service made the password itself (the first administrator, a reset) and somebody has seen it.
+    must_change_password: Mapped[bool] = mapped_column(default=False, server_default=false())
 
 
 class SessionRow(StandardTable):

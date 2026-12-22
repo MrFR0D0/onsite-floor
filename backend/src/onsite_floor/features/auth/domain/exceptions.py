@@ -26,6 +26,13 @@ class InvalidCredentialsException(AuthenticationException):
     default_code = "INVALID_CREDENTIALS"
 
 
+class UserNotFoundException(ObjectNotFoundException):
+    """There is no such user."""
+
+    default_message = "User was not found"
+    default_code = "USER_NOT_FOUND"
+
+
 class RoleNotFoundException(ObjectNotFoundException):
     """There is no role with this name."""
 

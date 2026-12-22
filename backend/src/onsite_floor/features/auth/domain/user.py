@@ -29,6 +29,8 @@ class User:
         password_hash: The hash of the password (never the password); empty for a user of an external service.
         auth_source: Where the password is checked; `LOCAL_AUTH_SOURCE` for this service.
         is_active: A user who is switched off cannot sign in.
+        must_change_password: The password was made by the service and shown to somebody, so the user has to choose his
+            own before he may do anything else.
     """
 
     id: uuid.UUID
@@ -36,13 +38,20 @@ class User:
     password_hash: str | None
     auth_source: str = LOCAL_AUTH_SOURCE
     is_active: bool = True
+    must_change_password: bool = False
 
     @classmethod
-    def create(cls, login: str, password_hash: str | None) -> User:
+    def create(cls, login: str, password_hash: str | None, *, must_change_password: bool = False) -> User:
         """Make a new active user with a local password, giving him a new id.
 
         Args:
             login: The login as the person typed it; it is normalized here.
             password_hash: The hash of the password, made by `PasswordHasher`.
+            must_change_password: Whether the user has to choose his own password after the first sign-in.
         """
-        return cls(id=uuid.uuid7(), login=normalize_login(login), password_hash=password_hash)
+        return cls(
+            id=uuid.uuid7(),
+            login=normalize_login(login),
+            password_hash=password_hash,
+            must_change_password=must_change_password,
+        )

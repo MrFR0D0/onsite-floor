@@ -145,3 +145,37 @@ async def test_deleting_a_session_that_does_not_exist_is_not_an_error(make_unit_
         await uow.commit()
 
     assert await _find(make_unit_of_work) == session, "the other session must stay"
+
+
+async def _save_two_users_with_sessions(make_unit_of_work: UnitOfWorkFactory) -> tuple[Session, Session, Session]:
+    """Commit Anna with two sessions and Boris with one."""
+    anna, boris = User.create("anna", "a-hash"), User.create("boris", "a-hash")
+    sessions = (
+        _POLICY.start(anna.id, "1" * 64, _NOW),
+        _POLICY.start(anna.id, "2" * 64, _NOW),
+        _POLICY.start(boris.id, "3" * 64, _NOW),
+    )
+    async with make_unit_of_work() as uow:
+        await uow.users.add(anna)
+        await uow.users.add(boris)
+        for session in sessions:
+            await uow.sessions.add(session)
+        await uow.commit()
+    return sessions
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("keep_first", [False, True], ids=["all", "all but one"])
+async def test_the_sessions_of_a_user_can_be_ended_together(
+    make_unit_of_work: UnitOfWorkFactory, keep_first: bool
+) -> None:
+    """All sessions of Anna end, or all but the one she is using now; the session of Boris stays."""
+    first, second, of_boris = await _save_two_users_with_sessions(make_unit_of_work)
+
+    async with make_unit_of_work() as uow:
+        await uow.sessions.delete_of_user(first.user_id, except_id=first.id if keep_first else None)
+        await uow.commit()
+
+    assert await _find(make_unit_of_work, first.token_hash) == (first if keep_first else None)
+    assert await _find(make_unit_of_work, second.token_hash) is None, "the other session of Anna must end"
+    assert await _find(make_unit_of_work, of_boris.token_hash) == of_boris, "another user must not be signed out"

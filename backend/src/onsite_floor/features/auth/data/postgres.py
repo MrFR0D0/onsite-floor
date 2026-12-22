@@ -18,7 +18,11 @@ from onsite_floor.features.auth.data.models import (
     UserRoleRow,
     UserRow,
 )
-from onsite_floor.features.auth.domain.exceptions import LoginTakenException, RoleNotFoundException
+from onsite_floor.features.auth.domain.exceptions import (
+    LoginTakenException,
+    RoleNotFoundException,
+    UserNotFoundException,
+)
 from onsite_floor.features.auth.domain.login_throttle import FailedLogins
 from onsite_floor.features.auth.domain.repositories import (
     FailedLoginRepository,
@@ -41,6 +45,7 @@ def _to_user(row: UserRow) -> User:
         password_hash=row.password_hash,
         auth_source=row.auth_source,
         is_active=row.is_active,
+        must_change_password=row.must_change_password,
     )
 
 
@@ -52,6 +57,7 @@ def _to_row(user: User) -> UserRow:
         password_hash=user.password_hash,
         auth_source=user.auth_source,
         is_active=user.is_active,
+        must_change_password=user.must_change_password,
     )
 
 
@@ -87,6 +93,21 @@ class PostgresUserRepository:
         """Find a user by id."""
         row = await self._session.get(UserRow, user_id)
         return None if row is None else _to_user(row)
+
+    async def set_password(self, user_id: uuid.UUID, password_hash: str, *, must_change_password: bool) -> None:
+        """Give the user another password.
+
+        Only these columns are written. Saving the whole user would also write back the values that were read
+        earlier, and could undo a change that somebody made in between, such as switching the user off.
+        """
+        statement = (
+            update(UserRow)
+            .where(UserRow.id == user_id)
+            .values(password_hash=password_hash, must_change_password=must_change_password)
+            .returning(UserRow.id)
+        )
+        if (await self._session.execute(statement)).scalar_one_or_none() is None:
+            raise UserNotFoundException
 
 
 def _to_session(row: SessionRow) -> Session:
@@ -141,6 +162,13 @@ class PostgresSessionRepository:
     async def delete(self, session_id: uuid.UUID) -> None:
         """End the session."""
         await self._session.execute(delete(SessionRow).where(SessionRow.id == session_id))
+
+    async def delete_of_user(self, user_id: uuid.UUID, *, except_id: uuid.UUID | None = None) -> None:
+        """End all sessions of the user, or all but one."""
+        statement = delete(SessionRow).where(SessionRow.user_id == user_id)
+        if except_id is not None:
+            statement = statement.where(SessionRow.id != except_id)
+        await self._session.execute(statement)
 
 
 class PostgresRoleRepository:

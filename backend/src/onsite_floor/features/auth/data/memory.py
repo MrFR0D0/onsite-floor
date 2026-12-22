@@ -7,7 +7,11 @@ from datetime import datetime
 from types import TracebackType
 from typing import Self
 
-from onsite_floor.features.auth.domain.exceptions import LoginTakenException, RoleNotFoundException
+from onsite_floor.features.auth.domain.exceptions import (
+    LoginTakenException,
+    RoleNotFoundException,
+    UserNotFoundException,
+)
 from onsite_floor.features.auth.domain.login_throttle import FailedLogins
 from onsite_floor.features.auth.domain.repositories import (
     FailedLoginRepository,
@@ -40,6 +44,13 @@ class MemoryUserRepository:
         """Find a user by id."""
         return self._users.get(user_id)
 
+    async def set_password(self, user_id: uuid.UUID, password_hash: str, *, must_change_password: bool) -> None:
+        """Give the user another password."""
+        user = self._users.get(user_id)
+        if user is None:
+            raise UserNotFoundException
+        self._users[user_id] = replace(user, password_hash=password_hash, must_change_password=must_change_password)
+
 
 class MemorySessionRepository:
     """Sessions in a dictionary. It behaves like the PostgreSQL repository (the contract tests check that).
@@ -68,6 +79,12 @@ class MemorySessionRepository:
     async def delete(self, session_id: uuid.UUID) -> None:
         """End the session; a session that does not exist is ignored."""
         self._sessions.pop(session_id, None)
+
+    async def delete_of_user(self, user_id: uuid.UUID, *, except_id: uuid.UUID | None = None) -> None:
+        """End all sessions of the user, or all but one."""
+        ended = [s.id for s in self._sessions.values() if s.user_id == user_id and s.id != except_id]
+        for session_id in ended:
+            del self._sessions[session_id]
 
 
 class MemoryRoleRepository:

@@ -33,6 +33,19 @@ class UserRepository(Protocol):
         """Find a user by id. `None` if there is none."""
         ...
 
+    async def set_password(self, user_id: uuid.UUID, password_hash: str, *, must_change_password: bool) -> None:
+        """Give the user another password. Nothing else about him changes.
+
+        Args:
+            user_id: The user.
+            password_hash: The hash of the new password.
+            must_change_password: Whether he has to choose his own password after the next sign-in.
+
+        Raises:
+            UserNotFoundException: When there is no such user.
+        """
+        ...
+
 
 class SessionRepository(Protocol):
     """The storage of sessions. Like every repository, it never commits."""
@@ -55,6 +68,10 @@ class SessionRepository(Protocol):
 
     async def delete(self, session_id: uuid.UUID) -> None:
         """End the session (signing out). A session that does not exist is ignored: it is already ended."""
+        ...
+
+    async def delete_of_user(self, user_id: uuid.UUID, *, except_id: uuid.UUID | None = None) -> None:
+        """End all sessions of the user, on every device, or all but the one with the id `except_id`."""
         ...
 
 

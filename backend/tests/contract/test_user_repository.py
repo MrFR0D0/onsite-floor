@@ -5,6 +5,7 @@ PostgreSQL. The same checks passing on both prove that the fast fake and the rea
 skipped when the database is unreachable, like every test that needs it.
 """
 
+import dataclasses
 import uuid
 from collections.abc import AsyncIterator, Callable
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
@@ -14,7 +15,7 @@ import pytest
 from onsite_floor.core.database import Database
 from onsite_floor.features.auth.data.memory import MemoryUserRepository
 from onsite_floor.features.auth.data.postgres import PostgresUserRepository
-from onsite_floor.features.auth.domain.exceptions import LoginTakenException
+from onsite_floor.features.auth.domain.exceptions import LoginTakenException, UserNotFoundException
 from onsite_floor.features.auth.domain.repositories import UserRepository
 from onsite_floor.features.auth.domain.user import User
 
@@ -109,3 +110,28 @@ async def test_an_unknown_id_gives_nothing(repository: UserRepository) -> None:
     await repository.add(User.create("anna", "hash"))
 
     assert await repository.get_by_id(uuid.uuid7()) is None, "an id nobody has must give None"
+
+
+@pytest.mark.anyio
+async def test_a_new_password_replaces_the_old_one_and_nothing_else(open_repository: RepositoryOpener) -> None:
+    """The hash and the duty to change it are replaced; the rest, and the other users, stay as they were."""
+    anna = dataclasses.replace(User.create("anna", "old-hash", must_change_password=True), is_active=False)
+    boris = User.create("boris", "boris-hash")
+    async with open_repository() as repository:
+        await repository.add(anna)
+        await repository.add(boris)
+
+        await repository.set_password(anna.id, "new-hash", must_change_password=False)
+
+        expected = dataclasses.replace(anna, password_hash="new-hash", must_change_password=False)  # noqa: S106
+        assert await repository.get_by_id(anna.id) == expected
+        assert await repository.get_by_login("anna") == expected
+        assert await repository.get_by_id(boris.id) == boris, "another user must not change"
+
+
+@pytest.mark.anyio
+async def test_a_password_for_a_user_who_does_not_exist_is_refused(open_repository: RepositoryOpener) -> None:
+    """Otherwise the caller would think that the password was changed."""
+    async with open_repository() as repository:
+        with pytest.raises(UserNotFoundException):
+            await repository.set_password(uuid.uuid7(), "new-hash", must_change_password=False)
