@@ -338,3 +338,14 @@ def test_the_number_of_attempts_comes_from_the_settings(world: World) -> None:
     wrong = {"login": "anna", "password": "guess"}
 
     assert [world.client.post("/api/auth/login", json=wrong).status_code for _ in range(2)] == [401, 429]
+
+
+def test_the_documentation_offers_a_place_for_the_csrf_token(world: World) -> None:
+    """Without it the page /docs could not send the header, and only reading would work there."""
+    schema = world.client.get("/openapi.json").json()
+
+    (name, scheme), *others = schema["components"]["securitySchemes"].items()
+    assert not others
+    assert (scheme["in"], scheme["name"]) == ("header", "X-CSRF-Token")
+    for path in ("/api/auth/logout", "/api/auth/change-password"):
+        assert schema["paths"][path]["post"]["security"] == [{name: []}], path

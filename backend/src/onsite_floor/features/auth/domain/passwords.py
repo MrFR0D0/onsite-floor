@@ -83,3 +83,17 @@ class PasswordHasher:
         answer. Code that has no hash to check calls this, so that every refusal costs the same.
         """
         self._verify(self._dummy_hash, password)
+
+
+# Small letters and digits without those that are easy to mix up when a password is copied by hand: 0 and o, 1 and l, i.
+_EASY_TO_READ = "abcdefghjkmnpqrstuvwxyz23456789"
+_GROUPS = 4
+_GROUP_LENGTH = 4
+
+
+def new_temporary_password() -> str:
+    """Make a random password to be shown once and replaced by its owner, such as `k7fm-x2pd-93hq-wzta`.
+
+    It has 16 random characters out of 31, about 79 bits: far too many combinations to guess.
+    """
+    return "-".join("".join(secrets.choice(_EASY_TO_READ) for _ in range(_GROUP_LENGTH)) for _ in range(_GROUPS))

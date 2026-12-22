@@ -107,6 +107,10 @@ class MemoryRoleRepository:
         names = await self.get_role_names(user_id)
         return frozenset(permission for name in names for permission in self._roles[name])
 
+    async def is_held(self, role_name: str) -> bool:
+        """Tell whether at least one user has the role."""
+        return any(name == role_name for _, name in self._user_roles)
+
     async def assign(self, user_id: uuid.UUID, role_name: str) -> None:
         """Give the user a role; a role he has already is not added twice."""
         if role_name not in self._roles:

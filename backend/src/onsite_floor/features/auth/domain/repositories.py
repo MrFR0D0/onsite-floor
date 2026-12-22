@@ -91,6 +91,10 @@ class RoleRepository(Protocol):
         """Everything the roles of the user allow, put together. Empty if he has no roles."""
         ...
 
+    async def is_held(self, role_name: str) -> bool:
+        """Tell whether at least one user has the role. `False` also when there is no such role."""
+        ...
+
     async def assign(self, user_id: uuid.UUID, role_name: str) -> None:
         """Give the user a role. If he has it already, nothing changes.
 

@@ -196,6 +196,16 @@ class PostgresRoleRepository:
         )
         return frozenset((await self._session.execute(statement)).scalars())
 
+    async def is_held(self, role_name: str) -> bool:
+        """Tell whether at least one user has the role."""
+        statement = (
+            select(UserRoleRow.user_id)
+            .join(RoleRow, RoleRow.id == UserRoleRow.role_id)
+            .where(RoleRow.name == role_name)
+            .limit(1)
+        )
+        return (await self._session.execute(statement)).first() is not None
+
     async def assign(self, user_id: uuid.UUID, role_name: str) -> None:
         """Give the user a role; if he has it already, the database is left as it is."""
         role_id = (

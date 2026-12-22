@@ -152,3 +152,17 @@ async def test_the_user_sees_his_new_role_inside_the_operation(auth_storage: Aut
         await uow.rollback()
 
         assert await uow.roles.get_role_names(user_id) == frozenset(), "rollback must take the role back"
+
+
+@pytest.mark.anyio
+async def test_a_role_is_held_only_when_somebody_has_it(auth_storage: AuthStorage) -> None:
+    """A role nobody has, another role and a role that does not exist all give `False`."""
+    await auth_storage.define_role("admin", ["*"])
+    await auth_storage.define_role("viewer", [])
+    user_id = await _save_a_user(auth_storage)
+    await _assign(auth_storage, user_id, "viewer")
+
+    async with auth_storage.make_unit_of_work() as uow:
+        assert await uow.roles.is_held("viewer") is True
+        assert await uow.roles.is_held("admin") is False, "nobody has this role yet"
+        assert await uow.roles.is_held("ghost") is False, "there is no such role"

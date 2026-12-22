@@ -13,6 +13,9 @@ dependencies = [
     "uvicorn>=0.30",
 ]
 
+[project.scripts]
+onsite-floor = "onsite_floor.cli:main"
+
 [dependency-groups]
 dev = [
     "pytest>=8",
@@ -110,6 +113,7 @@ extend-immutable-calls = [
 runtime-evaluated-base-classes = ["pydantic.BaseModel", "pydantic_settings.BaseSettings"]
 
 [tool.ruff.lint.per-file-ignores]
+"src/onsite_floor/cli.py" = ["T201"]  # a command talks to a person through the terminal, so it prints
 "tests/**" = ["S101"]  # plain `assert` is how pytest checks things
 # The first line of a migration is the message given to `alembic revision -m`, which nobody ends with a period.
 # `sa` and `op` are imported by the template, and an empty migration does not use them; ruff cannot remove them safely.

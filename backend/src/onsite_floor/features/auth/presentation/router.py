@@ -18,6 +18,7 @@ from onsite_floor.features.auth.presentation.dependencies import (
     SessionPolicyDep,
     SessionUserDep,
     SettingsDep,
+    csrf_header_in_docs,
     verify_csrf_token,
 )
 from onsite_floor.features.auth.presentation.schemas import ChangePasswordRequest, LoginRequest, SignedInUserResponse
@@ -68,6 +69,7 @@ async def login(
     "/logout",
     status_code=204,
     summary="Sign out",
+    dependencies=[csrf_header_in_docs],
     responses={
         403: {"model": ErrorResponse, "description": "The CSRF token is missing or wrong (`CSRF_TOKEN_INVALID`)"}
     },

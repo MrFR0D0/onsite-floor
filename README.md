@@ -65,6 +65,24 @@ ALTER EXTENSION timescaledb UPDATE;
 
 The migration tests in `tests/db` create a temporary database for each test and drop it afterwards, so your working database is not touched.
 
+## The first administrator
+
+A new database has no users. After the migrations, create the first one from `backend/`:
+
+```bash
+uv run onsite-floor create-admin            # the login is `admin`; choose another one with --login
+```
+
+The command shows a random password once. After the first sign-in the service lets the administrator do only one thing: choose a password of his own (at least 12 characters). Running the command again changes nothing while there is an administrator.
+
+There is no "forgot my password" e-mail, because the service may run without the internet. Whoever has access to the server gives the user a new random password instead, which also ends all his sessions:
+
+```bash
+uv run onsite-floor reset-password anna
+```
+
+To try it at http://localhost:8000/docs: call `POST /api/auth/login`, copy `csrf_token` from the answer, press **Authorize** and paste it. The other requests then work. Use Chrome or Firefox: Safari does not keep a `Secure` cookie from `http://localhost` (or set `ONSITE_FLOOR_COOKIE_SECURE=false` on your own machine).
+
 ## Configuration
 
 Settings are read from environment variables prefixed with `ONSITE_FLOOR_`, or from a `.env` file in the directory the app is started from. To get started:
@@ -81,6 +99,11 @@ cp .env.example .env
 | `ONSITE_FLOOR_LOG_FORMAT` | `text` / `json` | `text` | Human-readable lines or one JSON object per line |
 | `ONSITE_FLOOR_ACCESS_LOG` | `true` / `false` | `true` | One log line per request: method, path, status, duration |
 | `ONSITE_FLOOR_DATABASE_URL` | `postgresql+asyncpg://USER:PASSWORD@HOST:PORT/DATABASE` | the database from `compose.yaml` (`onsite_floor` on `localhost:5432`) | PostgreSQL connection. Contains the password: it is never printed in logs or errors, so set it from the environment, not from the code |
+| `ONSITE_FLOOR_SESSION_IDLE_TIMEOUT_MINUTES` | minutes | `120` | A session ends after this time without requests |
+| `ONSITE_FLOOR_SESSION_MAX_AGE_MINUTES` | minutes | `720` | A session ends after this time in any case |
+| `ONSITE_FLOOR_LOGIN_ATTEMPTS_BEFORE_PAUSE` | `1` to `20` | `5` | Which wrong password in a row starts the pauses before the next attempt |
+| `ONSITE_FLOOR_LOGIN_MAX_PAUSE_MINUTES` | `1` to `1440` | `15` | A pause never grows longer than this |
+| `ONSITE_FLOOR_COOKIE_SECURE` | `true` / `false` | `true` | Send the session cookie over HTTPS only. Turn it off only in an isolated trusted network |
 
 ## Request ID and access log
 

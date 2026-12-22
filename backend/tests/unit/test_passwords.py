@@ -1,8 +1,10 @@
 """Tests of the password hashing."""
 
+import re
+
 import pytest
 
-from onsite_floor.features.auth.domain.passwords import PasswordHasher
+from onsite_floor.features.auth.domain.passwords import PasswordHasher, new_temporary_password
 
 # Cheap parameters keep the tests fast; the production parameters are checked in one test of their own.
 _CHEAP = {"time_cost": 1, "memory_cost": 8, "parallelism": 1}
@@ -65,3 +67,12 @@ def test_a_dummy_check_gives_no_answer_and_does_not_fail(hasher: PasswordHasher)
     """Code that has nothing to check against can call it with any password, even an empty one."""
     hasher.check_dummy("correct horse")
     hasher.check_dummy("")
+
+
+def test_a_temporary_password_is_random_easy_to_copy_and_long_enough() -> None:
+    """Four groups of four, without the characters that look alike, and never the same twice."""
+    passwords = {new_temporary_password() for _ in range(100)}
+
+    assert len(passwords) == 100, "every password must be new"
+    for password in passwords:
+        assert re.fullmatch(r"[a-hjkmnp-z2-9]{4}(-[a-hjkmnp-z2-9]{4}){3}", password), password

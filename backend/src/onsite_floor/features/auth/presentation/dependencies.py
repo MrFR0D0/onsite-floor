@@ -8,6 +8,7 @@ from functools import lru_cache
 from typing import Annotated
 
 from fastapi import Depends, Request
+from fastapi.security import APIKeyHeader
 
 from onsite_floor.core.database import Database
 from onsite_floor.core.exceptions import AuthenticationException, AuthorizationException
@@ -75,6 +76,16 @@ ClockDep = Annotated[Callable[[], datetime], Depends(get_clock)]
 
 
 CSRF_HEADER = "X-CSRF-Token"
+# This checks nothing (`verify_csrf_token` does): it describes the header in the documentation of the API, which gives
+# the page /docs its button "Authorize". Without it nothing but reading could be tried there.
+csrf_header_in_docs = Depends(
+    APIKeyHeader(
+        name=CSRF_HEADER,
+        scheme_name="CSRF token",
+        description="The `csrf_token` that `/api/auth/login` returns. Every request that changes something needs it.",
+        auto_error=False,
+    )
+)
 _SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 
 
@@ -117,6 +128,7 @@ async def get_session_user(
     uow: AuthUnitOfWorkDep,
     policy: SessionPolicyDep,
     now: ClockDep,
+    _csrf_token: Annotated[str | None, csrf_header_in_docs],
 ) -> CurrentUser:
     """Find out who is making the request, and make sure that a request that changes something is really his.
 
