@@ -4,7 +4,9 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 
+from onsite_floor.core.audit.entry import AuditEntry
 from onsite_floor.core.utils import utc_now
+from onsite_floor.features.auth.domain.audit_actions import AuthAction
 from onsite_floor.features.auth.domain.interactors.login import LoginInteractor
 from onsite_floor.features.auth.domain.login_throttle import LoginThrottle
 from onsite_floor.features.auth.domain.passwords import PasswordHasher
@@ -70,5 +72,6 @@ class SignInInteractor:
         session = self._policy.start(user.id, hash_token(token), self._now())
         async with self._uow:
             await self._uow.sessions.add(session)
+            await self._uow.audit.add(AuditEntry(action=AuthAction.SIGNED_IN, actor_id=user.id, actor_name=user.login))
             await self._uow.commit()
         return SignedIn(user=user, session=session, token=token)

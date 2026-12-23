@@ -5,7 +5,9 @@ import uuid
 from collections.abc import Callable
 from datetime import datetime
 
+from onsite_floor.core.audit.entry import AuditEntry
 from onsite_floor.core.utils import utc_now
+from onsite_floor.features.auth.domain.audit_actions import AuthAction
 from onsite_floor.features.auth.domain.exceptions import (
     CurrentPasswordWrongException,
     InvalidCredentialsException,
@@ -68,7 +70,7 @@ class ChangePasswordInteractor:
         try:
             # The same check as at signing in, with the same count of mistakes: otherwise this would be a way to guess
             # the password without the pauses.
-            await self._login.execute(user.login, current_password)
+            await self._login.execute(user.login, current_password, failure_action=AuthAction.PASSWORD_CHANGE_FAILED)
         except InvalidCredentialsException:
             raise CurrentPasswordWrongException from None
 
@@ -76,4 +78,7 @@ class ChangePasswordInteractor:
         async with self._uow:
             await self._uow.users.set_password(user.id, password_hash, must_change_password=False)
             await self._uow.sessions.delete_of_user(user.id, except_id=session_id)
+            await self._uow.audit.add(
+                AuditEntry(action=AuthAction.PASSWORD_CHANGED, actor_id=user.id, actor_name=user.login)
+            )
             await self._uow.commit()

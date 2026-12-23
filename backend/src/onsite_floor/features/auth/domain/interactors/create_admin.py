@@ -2,6 +2,8 @@
 
 import asyncio
 
+from onsite_floor.core.audit.entry import AuditEntry
+from onsite_floor.features.auth.domain.audit_actions import AuthAction
 from onsite_floor.features.auth.domain.passwords import PasswordHasher, new_temporary_password
 from onsite_floor.features.auth.domain.unit_of_work import AuthUnitOfWork
 from onsite_floor.features.auth.domain.user import User
@@ -39,5 +41,9 @@ class CreateAdminInteractor:
             user = User.create(login, password_hash, must_change_password=True)
             await self._uow.users.add(user)
             await self._uow.roles.assign(user.id, ADMIN_ROLE)
+            # Nobody is signed in at the server, so there is no actor.
+            await self._uow.audit.add(
+                AuditEntry(action=AuthAction.ADMIN_CREATED, target_id=user.id, target_name=user.login)
+            )
             await self._uow.commit()
         return password

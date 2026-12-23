@@ -90,6 +90,11 @@ def test_wrong_passwords_are_counted_on_a_real_database(migrated_database_settin
 
         assert [try_password("nobody", "guess") for _ in range(6)] == [401] * 5 + [429]
 
+        actions = fetch_first_column_sync(url, "SELECT action FROM audit_log ORDER BY occurred_at")
+        assert actions == ["auth.sign_in_failed", "auth.signed_in"] + ["auth.sign_in_failed"] * 5
+        requests = fetch_first_column_sync(url, "SELECT count(DISTINCT request_id) FROM audit_log")
+        assert requests == ["7"], "every entry must know the request it came in"
+
 
 @pytest.mark.usefixtures("restore_logging")
 def test_a_password_is_changed_on_a_real_database(migrated_database_settings: Settings) -> None:
