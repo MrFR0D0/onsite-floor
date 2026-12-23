@@ -7,6 +7,8 @@ from datetime import datetime
 from types import TracebackType
 from typing import Self
 
+from onsite_floor.core.audit.entry import AuditEntry, AuditLog
+from onsite_floor.core.audit.memory import MemoryAuditLog
 from onsite_floor.features.auth.domain.exceptions import (
     LoginTakenException,
     RoleNotFoundException,
@@ -150,6 +152,7 @@ class _Data:
     roles: dict[str, frozenset[str]]
     user_roles: set[tuple[uuid.UUID, str]]
     failed_logins: dict[str, FailedLogins]
+    audit: list[AuditEntry]
 
     def copy(self) -> _Data:
         """A copy with containers of their own; the objects in them are immutable, so they can be shared."""
@@ -159,6 +162,7 @@ class _Data:
             roles=dict(self.roles),
             user_roles=set(self.user_roles),
             failed_logins=dict(self.failed_logins),
+            audit=list(self.audit),
         )
 
 
@@ -171,7 +175,7 @@ class MemoryAuthStorage:
 
     def __init__(self) -> None:
         """Start with nothing."""
-        self.committed = _Data(users={}, sessions={}, roles={}, user_roles=set(), failed_logins={})
+        self.committed = _Data(users={}, sessions={}, roles={}, user_roles=set(), failed_logins={}, audit=[])
 
     def add_role(self, name: str, permissions: Iterable[str] = ()) -> None:
         """Create a role, the way a migration does it in PostgreSQL. Call it before the units of work start."""
@@ -232,6 +236,15 @@ class MemoryAuthUnitOfWork:
         """
         return MemoryFailedLoginRepository(self._running().failed_logins)
 
+    @property
+    def audit(self) -> AuditLog:
+        """The audit log of the running operation.
+
+        Raises:
+            RuntimeError: When used outside `async with`.
+        """
+        return MemoryAuditLog(self._running().audit)
+
     async def __aenter__(self) -> Self:
         """Start the operation with a copy of the committed data.
 
@@ -271,6 +284,7 @@ class MemoryAuthUnitOfWork:
         working.user_roles.update(committed.user_roles)
         working.failed_logins.clear()
         working.failed_logins.update(committed.failed_logins)
+        working.audit[:] = committed.audit
 
     def _running(self) -> _Data:
         """The data of the running block."""

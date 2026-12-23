@@ -1,5 +1,6 @@
-"""The identifier of the request being served, available to code that never sees the request itself."""
+"""What is known about the request being served, available to code that never sees the request itself."""
 
+import ipaddress
 import logging
 import re
 import uuid
@@ -17,6 +18,9 @@ _SAFE_REQUEST_ID = re.compile(r"[A-Za-z0-9._-]{1,64}")
 # Set by the middleware at the start of a request. Each request is served in its own task with its own copy of
 # the context, so values of different requests never mix.
 request_id_var: ContextVar[str | None] = ContextVar("request_id", default=None)
+
+# The address the request came from, set in the same way. `None` outside a request, for example in a command.
+client_ip_var: ContextVar[str | None] = ContextVar("client_ip", default=None)
 
 
 def new_request_id() -> str:
@@ -36,6 +40,19 @@ def accept_request_id(candidate: str | None) -> str:
     if candidate is not None and _SAFE_REQUEST_ID.fullmatch(candidate):
         return candidate
     return new_request_id()
+
+
+def accept_client_ip(host: str | None) -> str | None:
+    """Return the address of the client if it is an IP address, otherwise `None`.
+
+    The server may give a name or nothing instead of an address (a Unix socket, the test client).
+    """
+    try:
+        address = ipaddress.ip_address(host or "")
+    except ValueError:
+        return None
+    # An IPv6 address may end with the name of a network interface (`fe80::1%en0`), which PostgreSQL does not accept.
+    return str(address).partition("%")[0]
 
 
 class RequestIdFilter(logging.Filter):

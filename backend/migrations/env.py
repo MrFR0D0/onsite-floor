@@ -10,6 +10,7 @@ from sqlalchemy import pool
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import create_async_engine
 
+from onsite_floor.core.audit import models as audit_models
 from onsite_floor.core.logging import configure_logging
 from onsite_floor.core.orm import Base
 from onsite_floor.core.settings import get_settings

@@ -13,7 +13,7 @@ from onsite_floor.app import create_app
 from onsite_floor.core.exceptions import ObjectNotFoundException
 from onsite_floor.core.logging import configure_logging
 from onsite_floor.core.middleware import RequestContextMiddleware
-from onsite_floor.core.request_context import REQUEST_ID_HEADER, request_id_var
+from onsite_floor.core.request_context import REQUEST_ID_HEADER, client_ip_var, request_id_var
 from onsite_floor.core.settings import Settings
 
 GENERATED_ID = re.compile(r"[0-9a-f]{32}")
@@ -31,6 +31,10 @@ def make_client(*, access_log: bool = True) -> TestClient:
     @app.get("/whoami")
     async def whoami() -> dict[str, str | None]:
         return {"request_id": request_id_var.get()}
+
+    @app.get("/address")
+    async def address() -> dict[str, str | None]:
+        return {"client_ip": client_ip_var.get()}
 
     @app.get("/missing")
     async def missing() -> None:
@@ -250,3 +254,11 @@ def test_application_still_starts_and_stops_with_the_middleware() -> None:
 
     with TestClient(app) as client:
         assert client.get("/api/health").status_code == 200
+
+
+@pytest.mark.parametrize(("host", "expected"), [("192.168.1.15", "192.168.1.15"), ("testclient", None)])
+def test_endpoint_code_sees_the_address_of_the_client(client: TestClient, host: str, expected: str | None) -> None:
+    """The audit log reads it there; something that is not an address is not passed on."""
+    caller = TestClient(client.app, client=(host, 50000))
+
+    assert caller.get("/address").json() == {"client_ip": expected}

@@ -9,6 +9,8 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from onsite_floor.core.audit.entry import AuditLog
+from onsite_floor.core.audit.postgres import PostgresAuditLog
 from onsite_floor.core.unit_of_work import SqlUnitOfWork
 from onsite_floor.features.auth.data.models import (
     FailedLoginRow,
@@ -292,3 +294,12 @@ class SqlAuthUnitOfWork(SqlUnitOfWork):
             RuntimeError: When used outside `async with`, where there is no session.
         """
         return PostgresFailedLoginRepository(self.session)
+
+    @property
+    def audit(self) -> AuditLog:
+        """The audit log of the running operation.
+
+        Raises:
+            RuntimeError: When used outside `async with`, where there is no session.
+        """
+        return PostgresAuditLog(self.session)

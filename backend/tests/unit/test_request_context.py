@@ -8,6 +8,7 @@ import pytest
 from onsite_floor.core.request_context import (
     NO_REQUEST_ID,
     RequestIdFilter,
+    accept_client_ip,
     accept_request_id,
     new_request_id,
     request_id_var,
@@ -69,3 +70,19 @@ def test_filter_marks_records_written_outside_a_request() -> None:
     RequestIdFilter().filter(record)
 
     assert vars(record)["request_id"] == NO_REQUEST_ID
+
+
+@pytest.mark.parametrize(
+    ("host", "expected"),
+    [
+        ("192.168.1.15", "192.168.1.15"),
+        ("::1", "::1"),
+        ("fe80::1%en0", "fe80::1"),
+        ("testclient", None),
+        ("", None),
+        (None, None),
+    ],
+)
+def test_only_an_ip_address_is_accepted_as_the_address_of_the_client(host: str | None, expected: str | None) -> None:
+    """The value goes into a column that holds nothing but addresses, so a name must not get there."""
+    assert accept_client_ip(host) == expected

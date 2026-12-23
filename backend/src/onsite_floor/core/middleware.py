@@ -11,7 +11,13 @@ from urllib.parse import quote
 from starlette.datastructures import Headers, MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from onsite_floor.core.request_context import REQUEST_ID_HEADER, accept_request_id, request_id_var
+from onsite_floor.core.request_context import (
+    REQUEST_ID_HEADER,
+    accept_client_ip,
+    accept_request_id,
+    client_ip_var,
+    request_id_var,
+)
 
 # A logger of its own, not `__name__`: the access log is a separate stream that can be filtered and routed alone.
 access_logger = logging.getLogger("onsite_floor.access")
@@ -46,6 +52,9 @@ class RequestContextMiddleware:
         # Deliberately not reset afterwards: the context belongs to this request's task, which ends with the
         # request, and a reset would hide the identifier from the server's own log line about an unhandled error.
         request_id_var.set(request_id)
+        # Behind a reverse proxy this is the address of the proxy, unless the server is told to trust its headers.
+        client = scope.get("client")
+        client_ip_var.set(accept_client_ip(client[0] if client else None))
 
         started = time.perf_counter()
         status_code = 500  # what the client gets if the application fails before it answers

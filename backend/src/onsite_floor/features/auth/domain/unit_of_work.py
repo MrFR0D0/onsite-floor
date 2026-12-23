@@ -2,6 +2,7 @@
 
 from typing import Protocol
 
+from onsite_floor.core.audit.entry import AuditLog
 from onsite_floor.core.unit_of_work import UnitOfWork
 from onsite_floor.features.auth.domain.repositories import (
     FailedLoginRepository,
@@ -39,4 +40,9 @@ class AuthUnitOfWork(UnitOfWork, Protocol):
     @property
     def failed_logins(self) -> FailedLoginRepository:
         """The counts of wrong attempts to sign in, in the running operation."""
+        ...
+
+    @property
+    def audit(self) -> AuditLog:
+        """The audit log: an entry added here is saved together with the rest of the operation."""
         ...

@@ -118,5 +118,8 @@ async def truncate_all_tables(database: Database) -> None:
         if names:
             quote = connection.dialect.identifier_preparer.quote
             tables = ", ".join(quote(name) for name in names)
+            # The audit log has a trigger that forbids this. In the role `replica` triggers do not fire. The setting
+            # ends with the transaction, and only a superuser of the database may use it, as the user of the tests is.
+            await connection.execute(text("SET LOCAL session_replication_role = replica"))
             # The names come from the database catalog and are quoted, so nothing from outside reaches the statement.
             await connection.execute(text(f"TRUNCATE TABLE {tables} RESTART IDENTITY CASCADE"))  # noqa: S608
