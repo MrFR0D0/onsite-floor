@@ -13,8 +13,8 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from onsite_floor.app import create_app
 from onsite_floor.core.database import Database
-from onsite_floor.core.settings import Settings
-from tests.db.helpers import run_alembic, temporary_database, truncate_all_tables
+from onsite_floor.core.settings import MigrationSettings, Settings
+from tests.db.helpers import as_application, run_alembic, temporary_database, truncate_all_tables
 
 
 @pytest.fixture
@@ -50,6 +50,9 @@ def restore_logging() -> Iterator[None]:
 
 # Fixtures for the tests that talk to a real PostgreSQL. They live here, and not in `tests/db`, because the contract
 # tests in `tests/contract` use the same database as well.
+#
+# Two accounts are used, as in a real installation. The owner prepares: creates databases, applies migrations, empties
+# tables. The code of the service runs as `onsite_floor_app`, so a right it lacks fails a test and not a customer.
 
 _REACHABILITY_TIMEOUT_SECONDS = 5
 
@@ -66,12 +69,12 @@ async def _ping(settings: Settings) -> None:
 
 @pytest.fixture(scope="session")
 def database_settings() -> Settings:
-    """Settings that point at the real database, after checking once that it answers.
+    """Settings that point at the real database as its owner, after checking once that it answers.
 
     On a developer's machine an absent database skips the tests with a hint how to start it. In CI (GitHub Actions
     sets `CI`) the database is always expected, so its absence is a failure: a skip there would hide broken tests.
     """
-    settings = Settings()
+    settings = Settings(database_url=MigrationSettings().migration_database_url)
     try:
         asyncio.run(_ping(settings))
     except (OSError, SQLAlchemyError) as error:
@@ -84,7 +87,7 @@ def database_settings() -> Settings:
 
 @pytest.fixture(scope="session")
 def migrated_database_settings(database_settings: Settings) -> Iterator[Settings]:
-    """Settings that point at a temporary database with all migrations applied, made once for the whole test run.
+    """The owner's settings for a temporary database with all migrations applied, made once for the whole test run.
 
     The migrations are applied by the same command a developer or a deployment uses, so every run of the tests
     also shows that the migrations build a working schema from an empty database. The working database, with the
@@ -96,15 +99,35 @@ def migrated_database_settings(database_settings: Settings) -> Iterator[Settings
         yield database_settings.model_copy(update={"database_url": SecretStr(url)})
 
 
+@pytest.fixture(scope="session")
+def application_settings(migrated_database_settings: Settings) -> Settings:
+    """The settings of the service for the same temporary database."""
+    url = as_application(migrated_database_settings.database_url.get_secret_value())
+    return migrated_database_settings.model_copy(update={"database_url": SecretStr(url)})
+
+
 @pytest.fixture
 async def migrated_database(migrated_database_settings: Settings) -> AsyncIterator[Database]:
-    """A `Database` for a temporary database with all migrations applied and no rows in any table.
+    """The owner's `Database` for a temporary database with all migrations applied and no rows in any table.
 
     Every test that uses it starts from the same empty state, whatever the tests before it did.
     """
     database = Database(migrated_database_settings)
     try:
         await truncate_all_tables(database)
+        yield database
+    finally:
+        await database.dispose()
+
+
+@pytest.fixture
+async def application_database(
+    migrated_database: Database,  # it empties the tables, which the service may not do
+    application_settings: Settings,
+) -> AsyncIterator[Database]:
+    """The same empty temporary database, as the service sees it."""
+    database = Database(application_settings)
+    try:
         yield database
     finally:
         await database.dispose()

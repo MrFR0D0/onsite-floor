@@ -50,10 +50,11 @@ def auth_storage(request: pytest.FixtureRequest) -> AuthStorage:
 
         return AuthStorage(make_unit_of_work=storage.unit_of_work, define_role=define_in_memory)
 
-    database: Database = request.getfixturevalue("migrated_database")
+    owner_database: Database = request.getfixturevalue("migrated_database")
+    database: Database = request.getfixturevalue("application_database")
 
     async def define_in_postgres(name: str, permissions: Iterable[str]) -> None:
-        await _define_role_in_postgres(database, name, permissions)
+        await _define_role_in_postgres(owner_database, name, permissions)
 
     return AuthStorage(
         make_unit_of_work=lambda: SqlAuthUnitOfWork(database.session_factory),

@@ -74,6 +74,15 @@ def temporary_database(working_database_url: str, name_prefix: str) -> Iterator[
         asyncio.run(execute_without_transaction(working_database_url, f"DROP DATABASE IF EXISTS {name} WITH (FORCE)"))
 
 
+def as_application(owner_url: str) -> str:
+    """The address of the same database for the role of the service, which has only the rights it was granted.
+
+    The password is the default one from `compose.yaml`.
+    """
+    url = make_url(owner_url).set(username="onsite_floor_app", password="onsite_floor_app")  # noqa: S106
+    return url.render_as_string(hide_password=False)
+
+
 def run_alembic(url: str, *arguments: str) -> str:
     """Run `alembic` against the given database as a separate process and return what it printed.
 

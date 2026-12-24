@@ -41,12 +41,14 @@ def _prepare_database_with_one_user(settings: Settings, hasher: PasswordHasher) 
 
 
 @pytest.mark.usefixtures("restore_logging")
-def test_signing_in_and_out_works_on_a_real_database(migrated_database_settings: Settings) -> None:
+def test_signing_in_and_out_works_on_a_real_database(
+    migrated_database_settings: Settings, application_settings: Settings
+) -> None:
     """Sign in, be recognized, sign out, and see the session appear in the table and disappear from it."""
     hasher = PasswordHasher(time_cost=1, memory_cost=8, parallelism=1)
     _prepare_database_with_one_user(migrated_database_settings, hasher)
     url = migrated_database_settings.database_url.get_secret_value()
-    app = create_app(migrated_database_settings)
+    app = create_app(application_settings)
     app.dependency_overrides[get_password_hasher] = lambda: hasher
 
     # The `with` runs the start of the application, which opens the database pool, as a real server does.
@@ -70,12 +72,14 @@ def test_signing_in_and_out_works_on_a_real_database(migrated_database_settings:
 
 
 @pytest.mark.usefixtures("restore_logging")
-def test_wrong_passwords_are_counted_on_a_real_database(migrated_database_settings: Settings) -> None:
+def test_wrong_passwords_are_counted_on_a_real_database(
+    migrated_database_settings: Settings, application_settings: Settings
+) -> None:
     """The count survives from request to request, stops the sixth attempt, and is removed by a sign-in."""
     hasher = PasswordHasher(time_cost=1, memory_cost=8, parallelism=1)
     _prepare_database_with_one_user(migrated_database_settings, hasher)
     url = migrated_database_settings.database_url.get_secret_value()
-    app = create_app(migrated_database_settings)
+    app = create_app(application_settings)
     app.dependency_overrides[get_password_hasher] = lambda: hasher
 
     with TestClient(app, base_url="https://testserver") as client:
@@ -97,12 +101,14 @@ def test_wrong_passwords_are_counted_on_a_real_database(migrated_database_settin
 
 
 @pytest.mark.usefixtures("restore_logging")
-def test_a_password_is_changed_on_a_real_database(migrated_database_settings: Settings) -> None:
+def test_a_password_is_changed_on_a_real_database(
+    migrated_database_settings: Settings, application_settings: Settings
+) -> None:
     """The new password works, the old one does not, and only the session that made the change is left."""
     hasher = PasswordHasher(time_cost=1, memory_cost=8, parallelism=1)
     _prepare_database_with_one_user(migrated_database_settings, hasher)
     url = migrated_database_settings.database_url.get_secret_value()
-    app = create_app(migrated_database_settings)
+    app = create_app(application_settings)
     app.dependency_overrides[get_password_hasher] = lambda: hasher
     new_password = "a brand new password"  # noqa: S105
 

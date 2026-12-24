@@ -37,7 +37,7 @@ def open_repository(request: pytest.FixtureRequest) -> RepositoryOpener:
 
         return open_memory
 
-    database: Database = request.getfixturevalue("migrated_database")
+    database: Database = request.getfixturevalue("application_database")
 
     @asynccontextmanager
     async def open_postgres() -> AsyncIterator[UserRepository]:

@@ -30,6 +30,15 @@ async def test_the_tests_do_not_work_in_the_working_database(migrated_database: 
 
 
 @pytest.mark.anyio
+async def test_the_service_is_tested_with_its_own_rights(application_database: Database) -> None:
+    """The owner may do anything, so tests that run as the owner would not notice a right that the service lacks."""
+    async with application_database.session_factory() as session:
+        user = (await session.execute(text("SELECT current_user"))).scalar_one()
+
+    assert user == "onsite_floor_app", f"the code of the service must not run as {user!r} in the tests"
+
+
+@pytest.mark.anyio
 async def test_cleaning_removes_rows_but_keeps_tables_and_the_migration_record(migrated_database: Database) -> None:
     """After cleaning, every table is empty and still exists, and the database still knows which migration it is on."""
     async with migrated_database.engine.begin() as connection:

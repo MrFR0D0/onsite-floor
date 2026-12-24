@@ -9,7 +9,7 @@ from pydantic import SecretStr
 from onsite_floor.app import create_app
 from onsite_floor.cli import main
 from onsite_floor.core.settings import Settings
-from tests.db.helpers import run_alembic, temporary_database
+from tests.db.helpers import as_application, run_alembic, temporary_database
 
 pytestmark = pytest.mark.db
 
@@ -26,11 +26,12 @@ def _password_shown(capsys: pytest.CaptureFixture[str]) -> str:
 def test_the_first_start_of_the_service(database_settings: Settings, capsys: pytest.CaptureFixture[str]) -> None:
     """Migrations, `create-admin`, sign-in, a new password, a forgotten password: the whole path as a person goes it.
 
-    Nothing is replaced here, not even the hashing, and the role comes from the real migration.
+    Nothing is replaced here, not even the hashing, and the role comes from the real migration. Only the migrations
+    run as the owner of the database; the commands and the service have the rights of the service.
     """
     working_url = database_settings.database_url.get_secret_value()
     with temporary_database(working_url, "onsite_floor_first_start") as url:
-        settings = database_settings.model_copy(update={"database_url": SecretStr(url)})
+        settings = database_settings.model_copy(update={"database_url": SecretStr(as_application(url))})
 
         assert main(["create-admin"], settings) == 1, "without the migrations the command must fail"
         assert "alembic upgrade head" in capsys.readouterr().err, "and say what to do"
