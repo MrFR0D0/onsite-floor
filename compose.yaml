@@ -15,6 +15,8 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-onsite_floor}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-onsite_floor}
       POSTGRES_DB: ${POSTGRES_DB:-onsite_floor}
+      # The password of `onsite_floor_app`, the role for the service. The user above owns the tables.
+      POSTGRES_APP_PASSWORD: ${POSTGRES_APP_PASSWORD:-onsite_floor_app}
       # PostgreSQL 18 images keep data in a version-specific subdirectory. Naming it explicitly makes
       # the layout independent of the image default: the volume is mounted one level above.
       PGDATA: /var/lib/postgresql/18/docker
@@ -22,9 +24,14 @@ services:
       - "127.0.0.1:5432:5432"
     volumes:
       - db-data:/var/lib/postgresql
+      # Runs once, when the volume is empty. Only the file is mounted: mounting a whole directory here would hide
+      # the scripts of the image that install TimescaleDB. The number puts it after them.
+      - ./docker/db/create_application_role.sql:/docker-entrypoint-initdb.d/100_create_application_role.sql:ro
     healthcheck:
       # `$$` keeps Compose from substituting the variables: they are read inside the container.
-      test: ["CMD-SHELL", "pg_isready --username=$${POSTGRES_USER} --dbname=$${POSTGRES_DB}"]
+      # `--host` matters: while the scripts above run, the server answers on its local socket but not over TCP.
+      # Without it the database would be called healthy before it is ready.
+      test: ["CMD-SHELL", "pg_isready --host=127.0.0.1 --username=$${POSTGRES_USER} --dbname=$${POSTGRES_DB}"]
       interval: 5s
       timeout: 3s
       retries: 10
