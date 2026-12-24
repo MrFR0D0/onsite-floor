@@ -2,8 +2,11 @@
 
 import pytest
 from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError
 
+from onsite_floor.core.audit.entry import AuditEntry
 from onsite_floor.core.database import Database
+from onsite_floor.features.auth.data.postgres import SqlAuthUnitOfWork
 
 pytestmark = pytest.mark.db
 
@@ -63,3 +66,43 @@ async def test_the_service_cannot_set_the_time_of_an_audit_entry(migrated_databa
         columns = (await session.execute(text(_AUDIT_LOG_COLUMNS_WITHOUT_INSERT))).scalars().all()
 
     assert columns == ["occurred_at"], "a new column of the audit log needs the right to insert in its migration"
+
+
+# What somebody who has taken over the service could try, to hide what he did.
+_ATTACKS_ON_THE_AUDIT_LOG = {
+    "change an entry": "UPDATE audit_log SET actor_name = 'boris'",
+    "delete the entries": "DELETE FROM audit_log",
+    "empty the table": "TRUNCATE audit_log",
+    "write an entry with a false time": (
+        "INSERT INTO audit_log (action, occurred_at) VALUES ('auth.signed_in', '2020-01-01T00:00:00Z')"
+    ),
+    "switch the trigger off": "ALTER TABLE audit_log DISABLE TRIGGER audit_log_is_append_only",
+    "switch all triggers off for the connection": "SET session_replication_role = replica",
+    "remove the trigger": "DROP TRIGGER audit_log_is_append_only ON audit_log",
+    "make the trigger do nothing": (
+        "CREATE OR REPLACE FUNCTION refuse_audit_log_change() RETURNS trigger LANGUAGE plpgsql "
+        "AS 'BEGIN RETURN NULL; END'"
+    ),
+    "remove the table": "DROP TABLE audit_log",
+}
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("statement", _ATTACKS_ON_THE_AUDIT_LOG.values(), ids=_ATTACKS_ON_THE_AUDIT_LOG.keys())
+async def test_the_service_cannot_tamper_with_the_audit_log(application_database: Database, statement: str) -> None:
+    """The service writes an entry and reads it, but has no right to do anything else to the log.
+
+    The error must be about rights. The trigger refuses some of this too, with another error, but the trigger alone
+    is not enough: the owner of the table can switch it off.
+    """
+    async with SqlAuthUnitOfWork(application_database.session_factory) as uow:
+        await uow.audit.add(AuditEntry(action="auth.signed_in", actor_name="anna"))
+        await uow.commit()
+
+    async with application_database.session_factory() as session:
+        with pytest.raises(DBAPIError, match="permission denied|must be owner"):
+            await session.execute(text(statement))
+        await session.rollback()
+        names = (await session.execute(text("SELECT actor_name FROM audit_log"))).scalars().all()
+
+    assert names == ["anna"], "the entry must stay as it was, and nothing may be added"
