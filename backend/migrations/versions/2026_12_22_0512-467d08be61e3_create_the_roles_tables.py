@@ -59,6 +59,9 @@ def upgrade() -> None:
     )
     op.create_index(op.f("ix_user_roles_role_id"), "user_roles", ["role_id"], unique=False)
     # ### end Alembic commands ###
+    # The service gives roles to users, but does not change the roles yet. The feature that does will grant the rights.
+    op.execute(sa.text("GRANT SELECT ON roles, role_permissions TO onsite_floor_app"))
+    op.execute(sa.text("GRANT SELECT, INSERT ON user_roles TO onsite_floor_app"))
 
 
 def downgrade() -> None:

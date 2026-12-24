@@ -1,7 +1,7 @@
 """create the users table
 
 Revision ID: cf76f894aa36
-Revises: afe988fd0057
+Revises: 8c73842eb2d2
 Create Date: 2026-12-16 09:56:43.131316+00:00
 
 """
@@ -13,7 +13,7 @@ from alembic import op
 
 # revision identifiers, used by Alembic.
 revision: str = "cf76f894aa36"
-down_revision: str | Sequence[str] | None = "afe988fd0057"
+down_revision: str | Sequence[str] | None = "8c73842eb2d2"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
@@ -35,6 +35,8 @@ def upgrade() -> None:
         sa.UniqueConstraint("login", name=op.f("uq_users_login")),
     )
     # ### end Alembic commands ###
+    # No DELETE: a user is switched off (`is_active`), not deleted.
+    op.execute(sa.text("GRANT SELECT, INSERT, UPDATE ON users TO onsite_floor_app"))
 
 
 def downgrade() -> None:

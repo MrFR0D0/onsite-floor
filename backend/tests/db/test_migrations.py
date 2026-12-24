@@ -72,6 +72,25 @@ def test_migrations_match_the_models(empty_database_url: str) -> None:
     assert "No new upgrade operations detected" in output, f"models and migrations disagree:\n{output}"
 
 
+def test_the_application_role_has_no_special_rights(empty_database_url: str) -> None:
+    """The migrations bring the role of the service, and it is an ordinary one: no superuser, no way around the rules.
+
+    Whether it may sign in is not checked: the migration does not allow it, but the installation does, and the role is
+    one for the whole server.
+    """
+    run_alembic(empty_database_url, "upgrade", "head")
+
+    special_rights = asyncio.run(
+        fetch_first_column(
+            empty_database_url,
+            "SELECT rolsuper OR rolcreaterole OR rolcreatedb OR rolreplication OR rolbypassrls "
+            "FROM pg_roles WHERE rolname = 'onsite_floor_app'",
+        )
+    )
+
+    assert special_rights == ["False"], "the role must exist and have none of the special rights"
+
+
 def test_the_administrator_role_exists_after_the_migrations(empty_database_url: str) -> None:
     """A fresh database already has the administrator role with the permission to do everything.
 

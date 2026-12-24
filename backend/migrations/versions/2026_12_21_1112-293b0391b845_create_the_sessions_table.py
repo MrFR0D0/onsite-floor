@@ -36,6 +36,7 @@ def upgrade() -> None:
     )
     op.create_index(op.f("ix_sessions_user_id"), "sessions", ["user_id"], unique=False)
     # ### end Alembic commands ###
+    op.execute(sa.text("GRANT SELECT, INSERT, UPDATE, DELETE ON sessions TO onsite_floor_app"))
 
 
 def downgrade() -> None:

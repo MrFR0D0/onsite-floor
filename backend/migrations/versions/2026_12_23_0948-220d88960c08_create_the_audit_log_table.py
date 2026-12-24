@@ -31,6 +31,14 @@ CREATE TRIGGER audit_log_is_append_only
 BEFORE UPDATE OR DELETE OR TRUNCATE ON audit_log
 FOR EACH STATEMENT EXECUTE FUNCTION refuse_audit_log_change()
 """
+# The service may add entries and read them. The right to insert lists the columns, and `occurred_at` is not among them:
+# the service cannot give an entry another time than the time of the database. A new column must be granted as well.
+GRANT_RIGHTS = """
+GRANT
+    SELECT,
+    INSERT (id, action, actor_id, actor_name, target_id, target_name, client_ip, request_id, details)
+ON audit_log TO onsite_floor_app
+"""
 
 
 def upgrade() -> None:
@@ -59,6 +67,7 @@ def upgrade() -> None:
     # ### end Alembic commands ###
     op.execute(sa.text(CREATE_FUNCTION))
     op.execute(sa.text(CREATE_TRIGGER))
+    op.execute(sa.text(GRANT_RIGHTS))
 
 
 def downgrade() -> None:

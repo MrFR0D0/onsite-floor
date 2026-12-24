@@ -31,6 +31,7 @@ def upgrade() -> None:
     )
     op.create_index(op.f("ix_failed_logins_last_failed_at"), "failed_logins", ["last_failed_at"], unique=False)
     # ### end Alembic commands ###
+    op.execute(sa.text("GRANT SELECT, INSERT, UPDATE, DELETE ON failed_logins TO onsite_floor_app"))
 
 
 def downgrade() -> None:
