@@ -39,7 +39,10 @@ class Settings(BaseSettings):
     log_format: Literal["text", "json"] = "text"
     access_log: bool = True
     # The default matches the throw-away database from `compose.yaml`. Real deployments must override it.
-    database_url: DatabaseUrl = SecretStr("postgresql+asyncpg://onsite_floor:onsite_floor@localhost:5432/onsite_floor")
+    # The role in it has only the rights that the migrations grant. The owner of the tables does not belong here.
+    database_url: DatabaseUrl = SecretStr(
+        "postgresql+asyncpg://onsite_floor_app:onsite_floor_app@localhost:5432/onsite_floor"
+    )
 
     # How long a signed-in user may do nothing (every request starts the count again), and how long a session may
     # live in all, however busy the user is. The first limit that is reached ends the session.

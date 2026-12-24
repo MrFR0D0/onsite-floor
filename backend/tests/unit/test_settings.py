@@ -111,13 +111,21 @@ def test_access_log_can_be_switched_off(monkeypatch: pytest.MonkeyPatch) -> None
 
 
 def test_database_url_defaults_to_the_compose_database(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Without configuration the URL points to the database that `docker compose up -d db` starts."""
+    """Without configuration both URLs point to the database that `docker compose up -d db` starts.
+
+    The service signs in with limited rights, and only the migrations as the owner.
+    """
     monkeypatch.delenv("ONSITE_FLOOR_DATABASE_URL", raising=False)
+    monkeypatch.delenv("ONSITE_FLOOR_MIGRATION_DATABASE_URL", raising=False)
 
-    url = Settings(_env_file=None).database_url.get_secret_value()
+    service = Settings(_env_file=None).database_url.get_secret_value()
+    migrations = MigrationSettings(_env_file=None).migration_database_url.get_secret_value()
 
-    assert url == "postgresql+asyncpg://onsite_floor:onsite_floor@localhost:5432/onsite_floor", (
-        "the default database URL must match compose.yaml"
+    assert service == "postgresql+asyncpg://onsite_floor_app:onsite_floor_app@localhost:5432/onsite_floor", (
+        "the default database URL must match the role that compose.yaml creates for the service"
+    )
+    assert migrations == "postgresql+asyncpg://onsite_floor:onsite_floor@localhost:5432/onsite_floor", (
+        "the default URL of the migrations must match the owner in compose.yaml"
     )
 
 
