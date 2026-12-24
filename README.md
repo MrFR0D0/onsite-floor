@@ -55,7 +55,7 @@ uv run alembic downgrade -1                    # revert the last applied migrati
 uv run alembic revision -m "describe change"   # create an empty migration file to fill in
 ```
 
-Alembic connects with the same `ONSITE_FLOOR_DATABASE_URL` as the application.
+Alembic connects with `ONSITE_FLOOR_MIGRATION_DATABASE_URL`, not with the `ONSITE_FLOOR_DATABASE_URL` of the application. Both must point to the same database.
 
 When you move to a newer TimescaleDB image in `compose.yaml`, update the extension inside the existing database too. Run this as the first command of a new `psql` session (it must come before anything else in that session):
 
@@ -99,6 +99,7 @@ cp .env.example .env
 | `ONSITE_FLOOR_LOG_FORMAT` | `text` / `json` | `text` | Human-readable lines or one JSON object per line |
 | `ONSITE_FLOOR_ACCESS_LOG` | `true` / `false` | `true` | One log line per request: method, path, status, duration |
 | `ONSITE_FLOOR_DATABASE_URL` | `postgresql+asyncpg://USER:PASSWORD@HOST:PORT/DATABASE` | the database from `compose.yaml` (`onsite_floor` on `localhost:5432`) | PostgreSQL connection. Contains the password: it is never printed in logs or errors, so set it from the environment, not from the code |
+| `ONSITE_FLOOR_MIGRATION_DATABASE_URL` | the same format | the same database | PostgreSQL connection for the migrations only, with the account that owns the tables. The service does not read it |
 | `ONSITE_FLOOR_SESSION_IDLE_TIMEOUT_MINUTES` | minutes | `120` | A session ends after this time without requests |
 | `ONSITE_FLOOR_SESSION_MAX_AGE_MINUTES` | minutes | `720` | A session ends after this time in any case |
 | `ONSITE_FLOOR_LOGIN_ATTEMPTS_BEFORE_PAUSE` | `1` to `20` | `5` | Which wrong password in a row starts the pauses before the next attempt |

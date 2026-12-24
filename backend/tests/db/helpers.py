@@ -79,9 +79,8 @@ def run_alembic(url: str, *arguments: str) -> str:
 
     A separate process, and not `alembic.command.upgrade(...)` called from the test, for three reasons:
 
-    - The address goes through the environment variable that the application reads as well. Called from the test,
-      `env.py` would use the settings this process has already read (they may be cached), and the migration could
-      reach the working database instead of the test one.
+    - The address goes through the environment variable that `env.py` reads. It is set for the new process only, so
+      the migration cannot reach the working database instead of the test one.
     - `env.py` configures logging for the whole process and starts an event loop of its own. In a separate process
       this cannot disturb the other tests.
     - The test follows the whole path a developer or a deployment takes: `alembic` started in `backend/`, its
@@ -90,7 +89,7 @@ def run_alembic(url: str, *arguments: str) -> str:
     result = subprocess.run(  # noqa: S603 - the command is fixed, only the arguments come from the tests
         [sys.executable, "-m", "alembic", *arguments],
         cwd=BACKEND_DIRECTORY,
-        env={**os.environ, "ONSITE_FLOOR_DATABASE_URL": url},
+        env={**os.environ, "ONSITE_FLOOR_MIGRATION_DATABASE_URL": url},
         capture_output=True,
         text=True,
         check=False,

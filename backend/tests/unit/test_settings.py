@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from onsite_floor.core.settings import Settings, get_settings
+from onsite_floor.core.settings import MigrationSettings, Settings, get_settings
 
 
 def test_defaults_when_nothing_is_configured(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -159,6 +159,32 @@ def test_rejects_database_url_for_another_driver(monkeypatch: pytest.MonkeyPatch
     message = str(error.value)
     assert "postgresql+asyncpg://" in message, "the error must say which URL format is expected"
     assert "hunter2-secret" not in message, "the error must not contain the rejected URL"
+
+
+def test_migrations_have_an_address_of_their_own(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The two addresses are set apart, and the settings of the service do not know the one of the migrations."""
+    monkeypatch.setenv("ONSITE_FLOOR_DATABASE_URL", "postgresql+asyncpg://app:pw@localhost/floor")
+    monkeypatch.setenv("ONSITE_FLOOR_MIGRATION_DATABASE_URL", "postgresql+asyncpg://owner:owner-secret@localhost/floor")
+
+    service, migrations = Settings(_env_file=None), MigrationSettings(_env_file=None)
+
+    assert service.database_url.get_secret_value() == "postgresql+asyncpg://app:pw@localhost/floor"
+    assert migrations.migration_database_url.get_secret_value() == (
+        "postgresql+asyncpg://owner:owner-secret@localhost/floor"
+    )
+    assert "migration_database_url" not in Settings.model_fields, "the service must not read the owner's password"
+    assert "owner-secret" not in repr(migrations), "repr(settings) must hide the database password"
+
+
+def test_rejects_migration_url_for_another_driver(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The address of the migrations is checked by the same rule, and the error does not repeat the password."""
+    monkeypatch.setenv("ONSITE_FLOOR_MIGRATION_DATABASE_URL", "postgresql://owner:hunter2-secret@localhost/floor")
+
+    with pytest.raises(ValidationError) as error:
+        MigrationSettings(_env_file=None)
+
+    assert "postgresql+asyncpg://" in str(error.value), "the error must say which URL format is expected"
+    assert "hunter2-secret" not in str(error.value), "the error must not contain the rejected URL"
 
 
 def test_get_settings_is_cached() -> None:

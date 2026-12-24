@@ -1,13 +1,25 @@
 """Application settings loaded from environment variables."""
 
 from functools import lru_cache
-from typing import Literal, Self
+from typing import Annotated, Literal, Self
 
-from pydantic import Field, SecretStr, field_validator, model_validator
+from pydantic import AfterValidator, Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # SQLAlchemy reads the driver from the part after the plus sign; the application is written for asyncpg.
 _DATABASE_URL_PREFIX = "postgresql+asyncpg://"
+
+
+def _check_database_url(value: SecretStr) -> SecretStr:
+    """Refuse a URL that SQLAlchemy would open with a driver this application does not use."""
+    if not value.get_secret_value().startswith(_DATABASE_URL_PREFIX):
+        msg = f"database URL must start with {_DATABASE_URL_PREFIX!r} (PostgreSQL through the asyncpg driver)"
+        raise ValueError(msg)
+    return value
+
+
+type DatabaseUrl = Annotated[SecretStr, AfterValidator(_check_database_url)]
+"""The address of a PostgreSQL database. It contains a password, so it is never printed."""
 
 
 class Settings(BaseSettings):
@@ -27,7 +39,7 @@ class Settings(BaseSettings):
     log_format: Literal["text", "json"] = "text"
     access_log: bool = True
     # The default matches the throw-away database from `compose.yaml`. Real deployments must override it.
-    database_url: SecretStr = SecretStr("postgresql+asyncpg://onsite_floor:onsite_floor@localhost:5432/onsite_floor")
+    database_url: DatabaseUrl = SecretStr("postgresql+asyncpg://onsite_floor:onsite_floor@localhost:5432/onsite_floor")
 
     # How long a signed-in user may do nothing (every request starts the count again), and how long a session may
     # live in all, however busy the user is. The first limit that is reached ends the session.
@@ -44,15 +56,6 @@ class Settings(BaseSettings):
     # plain HTTP the password and the token travel in the clear. The right fix is TLS in front of the service.
     cookie_secure: bool = True
 
-    @field_validator("database_url")
-    @classmethod
-    def _check_database_url(cls, value: SecretStr) -> SecretStr:
-        """Refuse a URL that SQLAlchemy would open with a driver this application does not use."""
-        if not value.get_secret_value().startswith(_DATABASE_URL_PREFIX):
-            msg = f"database URL must start with {_DATABASE_URL_PREFIX!r} (PostgreSQL through the asyncpg driver)"
-            raise ValueError(msg)
-        return value
-
     @model_validator(mode="after")
     def _check_session_limits(self) -> Self:
         """Refuse an idle timeout that is longer than the whole lifetime: it could never be reached."""
@@ -60,6 +63,23 @@ class Settings(BaseSettings):
             msg = "the session idle timeout must not be longer than the maximum age of a session"
             raise ValueError(msg)
         return self
+
+
+class MigrationSettings(BaseSettings):
+    """The configuration that only the migrations need (see `migrations/env.py`).
+
+    It is not a part of `Settings` on purpose. The migrations sign in to the database as the owner of the tables, who
+    may do anything with them. The service must not know that password, so it never reads this class.
+    """
+
+    model_config = SettingsConfigDict(
+        env_prefix="ONSITE_FLOOR_", env_file=".env", extra="ignore", hide_input_in_errors=True
+    )
+
+    # The default matches the throw-away database from `compose.yaml`. Real deployments must override it.
+    migration_database_url: DatabaseUrl = SecretStr(
+        "postgresql+asyncpg://onsite_floor:onsite_floor@localhost:5432/onsite_floor"
+    )
 
 
 @lru_cache
