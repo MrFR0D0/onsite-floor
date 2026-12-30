@@ -168,19 +168,27 @@ cd backend
 cp .env.example .env
 ```
 
-| Variable | Values | Default | Meaning |
-|---|---|---|---|
-| `ONSITE_FLOOR_FASTAPI_DEBUG_MODE` | `true` / `false` | `false` | FastAPI debug mode (detailed error pages) |
-| `ONSITE_FLOOR_LOG_LEVEL` | `DEBUG`, `INFO`, `WARNING`, `ERROR`, `CRITICAL` | `INFO` | Minimum severity that is logged |
-| `ONSITE_FLOOR_LOG_FORMAT` | `text` / `json` | `text` | Human-readable lines or one JSON object per line |
-| `ONSITE_FLOOR_ACCESS_LOG` | `true` / `false` | `true` | One log line per request: method, path, status, duration |
-| `ONSITE_FLOOR_DATABASE_URL` | `postgresql+asyncpg://USER:PASSWORD@HOST:PORT/DATABASE` | the database from `compose.yaml` (`onsite_floor` on `localhost:5432`), as `onsite_floor_app` | PostgreSQL connection of the service. Use the account with limited rights, not the owner of the tables. Contains the password: it is never printed in logs or errors, so set it from the environment, not from the code |
-| `ONSITE_FLOOR_MIGRATION_DATABASE_URL` | the same format | the same database, as `onsite_floor` | PostgreSQL connection for the migrations only, with the account that owns the tables. The service does not read it |
-| `ONSITE_FLOOR_SESSION_IDLE_TIMEOUT_MINUTES` | minutes | `120` | A session ends after this time without requests |
-| `ONSITE_FLOOR_SESSION_MAX_AGE_MINUTES` | minutes | `720` | A session ends after this time in any case |
-| `ONSITE_FLOOR_LOGIN_ATTEMPTS_BEFORE_PAUSE` | `1` to `20` | `5` | Which wrong password in a row starts the pauses before the next attempt |
-| `ONSITE_FLOOR_LOGIN_MAX_PAUSE_MINUTES` | `1` to `1440` | `15` | A pause never grows longer than this |
-| `ONSITE_FLOOR_COOKIE_SECURE` | `true` / `false` | `true` | Send the session cookie over HTTPS only. Turn it off only in an isolated trusted network |
+**Logging and debugging**
+
+- `ONSITE_FLOOR_LOG_LEVEL`: minimum severity that is logged. One of `DEBUG`, `INFO`, `WARNING`, `ERROR`, `CRITICAL`. Default: `INFO`.
+- `ONSITE_FLOOR_LOG_FORMAT`: `text` for human-readable lines, `json` for one JSON object per line. Default: `text`.
+- `ONSITE_FLOOR_ACCESS_LOG`: one log line per request with the method, path, status and duration. `true` or `false`. Default: `true`.
+- `ONSITE_FLOOR_FASTAPI_DEBUG_MODE`: FastAPI debug mode with detailed error pages. `true` or `false`. Default: `false`.
+
+**Database**
+
+Both addresses have the format `postgresql+asyncpg://USER:PASSWORD@HOST:PORT/DATABASE`. By default they point to the database from `compose.yaml` (`onsite_floor` on `localhost:5432`).
+
+- `ONSITE_FLOOR_DATABASE_URL`: PostgreSQL connection of the service. Use the account with limited rights, not the owner of the tables. It contains the password and is never printed in logs or errors, so set it from the environment, not from the code. Default account: `onsite_floor_app`.
+- `ONSITE_FLOOR_MIGRATION_DATABASE_URL`: PostgreSQL connection for the migrations only, with the account that owns the tables. The service does not read it. Default account: `onsite_floor`.
+
+**Sign-in and sessions**
+
+- `ONSITE_FLOOR_SESSION_IDLE_TIMEOUT_MINUTES`: a session ends after this many minutes without requests. Default: `120`.
+- `ONSITE_FLOOR_SESSION_MAX_AGE_MINUTES`: a session ends after this many minutes in any case. Default: `720`.
+- `ONSITE_FLOOR_LOGIN_ATTEMPTS_BEFORE_PAUSE`: which wrong password in a row starts the pauses before the next attempt. From `1` to `20`. Default: `5`.
+- `ONSITE_FLOOR_LOGIN_MAX_PAUSE_MINUTES`: a pause never grows longer than this many minutes. From `1` to `1440`. Default: `15`.
+- `ONSITE_FLOOR_COOKIE_SECURE`: send the session cookie over HTTPS only. `true` or `false`; turn it off only in an isolated trusted network. Default: `true`.
 
 ## Request ID and access log
 
