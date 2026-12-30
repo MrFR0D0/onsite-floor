@@ -4,7 +4,72 @@
 
 Self-hosted OEE and shop-floor traceability for small manufacturers.
 
-> **Status:** early development. The project is being built step by step.
+> **Status:** early development. The technical foundation and user access are ready; the production features come next. See [Status](#status).
+
+## The problem
+
+In a small factory, what happens on the shop floor often lives in paper logs and in people's memory:
+
+- **Lost time is invisible.** A machine counts as busy for the whole shift, but nobody knows how much of it went to breakdowns, setup and waiting.
+- **The history of a batch is rebuilt by hand.** A customer complaint means leafing through journals to find out which machine made the part and who worked on it.
+- **Ready-made systems do not fit.** They are expensive, take months to introduce, and every change in the process needs a contractor.
+
+onsite-floor is meant to replace this with recorded facts: how machines really work, why they stand still, and the path of every batch. It runs on the factory's own server, so the data never leaves the building, and no feature may depend on the internet.
+
+I worked as a lead process engineer at an aviation plant for six years before moving to software development. This project is about the problems of that job.
+
+## Status
+
+| Area | What it covers | State |
+|---|---|---|
+| Technical foundation | Settings, logging, one format for answers and errors, migrations, CI | ✅ Ready |
+| Users and access | Sign-in, sessions, roles and permissions, audit log | ✅ Ready |
+| Production data | Equipment, shift calendar, process plans, batches, shop-floor events | 🔜 Next |
+| Machine efficiency | OEE, causes of downtime, bottlenecks | 📋 Planned |
+| Traceability | History of a batch, defects linked to the operation and the machine | 📋 Planned |
+| Web interface | Pages for the people on the shop floor and in the office | 📋 Planned |
+
+## Tech stack
+
+| Part | Tools |
+|---|---|
+| Backend | Python 3.14, FastAPI, Pydantic, SQLAlchemy 2 (async), Alembic |
+| Database | PostgreSQL 18, TimescaleDB |
+| Quality | pytest, mypy (strict), Ruff, pre-commit |
+| Infrastructure | Docker Compose, GitHub Actions, CodeQL, Dependabot, uv |
+
+## Architecture
+
+Every feature is a package of its own with three layers. The application knows only the `Feature` object that the package exposes.
+
+```text
+backend/src/onsite_floor/
+├── app.py                 builds the application and plugs the features in
+├── core/                  shared by all features: database, errors, logging, audit log
+└── features/
+    └── auth/
+        ├── module.py      the only thing the application imports from the feature
+        ├── presentation/  HTTP: endpoints, schemas, cookies
+        ├── domain/        business rules, one class per operation
+        └── data/          storage: PostgreSQL, and memory for the tests
+```
+
+- **The domain does not know about the framework or the database.** It imports neither FastAPI nor SQLAlchemy and describes the storage it needs with `Protocol` classes.
+- **One operation, one class, explicit transactions.** An operation such as [`SignInInteractor`](backend/src/onsite_floor/features/auth/domain/interactors/sign_in.py) decides itself when its work is saved, through a [unit of work](backend/src/onsite_floor/core/unit_of_work.py). Repositories never commit.
+
+## Worth a look in the code
+
+- **An audit log that the service cannot rewrite.** The service connects with a limited database account that can only read the log and add to it; it cannot even choose the time of an entry. A trigger also refuses changes. See the [migration](backend/migrations/versions/2026_12_23_0948-220d88960c08_create_the_audit_log_table.py) and the [test of the rights](backend/tests/db/test_application_rights.py).
+- **Password guessing is slowed down, not locked out.** After several mistakes each pause is twice as long as the one before, up to a limit. An attempt is counted before the password is checked, so many requests sent at once do not get around the limit. See [`LoginInteractor`](backend/src/onsite_floor/features/auth/domain/interactors/login.py).
+- **A refusal does not tell which logins exist.** An unknown login and a wrong password get the same answer, and both cost one password check, so the response time gives no hint either.
+- **One set of tests for both storages.** The [contract tests](backend/tests/contract) run against the memory version and against PostgreSQL, so the fast tests can rely on the memory version behaving like the real one.
+- **CI checks the database too.** It starts PostgreSQL, applies all migrations and fails if a model was changed without a migration. See the [workflow](.github/workflows/ci.yml).
+
+## Documentation
+
+- **Run it:** [locally](#running-the-backend-locally) · [with a database](#running-with-a-database) · [migrations](#database-migrations) · [the first administrator](#the-first-administrator) · [configuration](#configuration)
+- **Use the API:** [request ID and access log](#request-id-and-access-log) · [response format](#response-format) · [error format](#error-format)
+- **Develop:** [tests](#running-the-tests) · [code quality](#code-quality) · [license](#license)
 
 ## Running the backend locally
 
